@@ -31,12 +31,13 @@ export function setToken(t) {
   try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch (e) {}
 }
 
-async function call(path, method, body) {
+async function call(path, method, body, extraHeaders) {
   const t = token();
   const res = await fetch(API_BASE + path, {
     method: method || 'GET',
     headers: Object.assign({ 'Content-Type': 'application/json' },
-                           t ? { Authorization: 'Bearer ' + t } : {}),
+                           t ? { Authorization: 'Bearer ' + t } : {},
+                           extraHeaders || {}),
     body: body === undefined ? undefined : JSON.stringify(body)
   });
   const data = await res.json().catch(() => ({}));
@@ -53,7 +54,21 @@ export const login = (email, password) =>
 
 export const listPages  = () => call('/api/pages');
 export const loadPage   = slug => call('/api/pages/' + encodeURIComponent(slug));
-export const savePage   = (slug, tree) => call('/api/pages/' + encodeURIComponent(slug), 'PUT', tree);
+/* Saving sends the version this tree was loaded at, as If-Match. The server
+   puts that value in the FILTER of its replace, so a save built on a stale
+   read matches nothing and comes back 409 instead of silently destroying
+   whoever saved in between (P12-T5 item 1).
+
+   `tree.updatedAt` is what GET handed us. A tree with none is a page being
+   created, and the server needs no precondition for that. */
+export const savePage = (slug, tree) =>
+  call('/api/pages/' + encodeURIComponent(slug), 'PUT', tree,
+       tree && tree.updatedAt ? { 'If-Match': '"' + new Date(tree.updatedAt).toISOString() + '"' } : {});
+
+/* A 409 from savePage carries `conflict: 'stale'` and who changed it. The
+   caller must offer a reload rather than retrying - retrying a stale write is
+   the data loss, not the fix. */
+export const isConflict = err => err && (err.status === 409 || err.status === 428);
 
 /* Content for the data-backed sections, in the shape a section's
    `source: 'products.json'` resolves against - the same shape

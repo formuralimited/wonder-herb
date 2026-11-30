@@ -4,7 +4,8 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { connect, close, COLLECTIONS, normalise, ensureIndexes } = require('../server/db');
+const { connect, close, COLLECTIONS, normalise, ensureIndexes,
+        ensurePageIndexes } = require('../server/db');
 
 const DATA = path.join(__dirname, '..', 'data');
 
@@ -98,6 +99,37 @@ async function replaceList(db, name, items) {
     { _id: 'homepage' },
     Object.assign({ _id: 'homepage' }, homepage, { updatedAt: new Date() }), { upsert: true });
   console.log('  homepage  ' + Object.keys(homepage).length + ' field(s)');
+
+  /* Page trees. NOT in COLLECTIONS - a tree is one document addressed by
+     slug, so it has its own collection and its own routes (see the note in
+     server/db.js).
+
+     Added at P11-T1, when hosting made the gap matter: seeding a fresh
+     database gave it products, cases, FAQ and the homepage but NO PAGE
+     LAYOUTS, and the 15 trees are the site. An empty `pages` collection does
+     not look broken - the admin lists nothing, the editor opens nothing, and
+     `npm run export` would then write 15 empty files over the real ones.
+
+     Upsert by slug rather than deleteMany: a seed must never be the thing
+     that loses a tree someone edited. `updatedAt` is set because the write
+     path now depends on it - a tree with no version cannot be saved against
+     (P12-T5 item 1, If-Match). */
+  const pagesDir = path.join(DATA, 'pages');
+  let pageCount = 0;
+  if (fs.existsSync(pagesDir)) {
+    const stamp = new Date();
+    for (const file of fs.readdirSync(pagesDir).filter(f => f.endsWith('.json'))) {
+      const tree = JSON.parse(fs.readFileSync(path.join(pagesDir, file), 'utf8').replace(/^﻿/, ''));
+      const slug = tree.slug || file.replace(/\.json$/, '');
+      await db.collection('pages').replaceOne(
+        { slug: slug },
+        Object.assign({}, tree, { slug: slug, updatedAt: stamp, updatedBy: 'seed' }),
+        { upsert: true });
+      pageCount++;
+    }
+  }
+  console.log('  pages     ' + pageCount + ' tree(s)');
+  await ensurePageIndexes(db);
 
   // History is never overwritten by a seed - it is a record, not content.
   const moves = await db.collection(COLLECTIONS.movements).countDocuments();

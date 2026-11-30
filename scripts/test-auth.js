@@ -3,6 +3,12 @@
  * Runs against a throwaway database (wonderherb_test), so your working data is
  * never touched. Start it with: npm run test:auth
  */
+/* THE TEST DATABASE IS LOCAL, ALWAYS. Pinned here rather than left to the
+   absence of a --env-file flag: once MONGO_URL points at Atlas (P11-T1), an
+   exported MONGO_URL in a shell would aim ~1,800 destructive checks - every
+   suite begins with deleteMany({}) - at the production cluster. Set
+   MONGO_URL_TEST only to run against a different TEST server. */
+process.env.MONGO_URL = process.env.MONGO_URL_TEST || 'mongodb://127.0.0.1:27017';
 process.env.MONGO_DB = process.env.MONGO_DB_TEST || 'wonderherb_test';
 process.env.PORT = process.env.PORT_TEST || '4113';
 process.env.SUPER_ADMIN_EMAIL = 'root@example.com';
@@ -39,7 +45,7 @@ const PASS = 'garden-gate-88';
   const sessions = db.collection(AUTH_COLLECTIONS.sessions);
   await users.deleteMany({});
   await sessions.deleteMany({});
-  auth.throttleReset();
+  await auth.throttleReset(db);
 
   const server = app.listen(Number(process.env.PORT));
   await new Promise(r => server.once('listening', r));
@@ -167,7 +173,7 @@ const PASS = 'garden-gate-88';
   check('the device that changed it stays signed in', (await get('/api/auth/me', fresh)).status === 200);
 
   console.log('\n=== Guessing is slowed down ===\n');
-  auth.throttleReset();
+  await auth.throttleReset(db);
   let last;
   for (let i = 0; i < 6; i++) {
     last = await post('/api/auth/login', { email: 'twin@example.com', password: 'guess-' + i });
@@ -175,7 +181,7 @@ const PASS = 'garden-gate-88';
   check('repeated wrong passwords start being refused outright', last.status === 429, String(last.status));
   check('even the right password waits out the lock',
     (await post('/api/auth/login', { email: 'twin@example.com', password: PASS })).status === 429);
-  auth.throttleReset();
+  await auth.throttleReset(db);
   check('and it works again once the lock clears',
     (await post('/api/auth/login', { email: 'twin@example.com', password: PASS })).status === 200);
 
@@ -382,6 +388,101 @@ const PASS = 'garden-gate-88';
     !('users' in all) && !('sessions' in all), Object.keys(all).join(', '));
   const health = await (await fetch(BASE + '/api/health')).json();
   check('the health check still answers', health.ok === true);
+
+
+  /* ------------------------------------------------------------------------
+     P11-T3 - the throttle has to survive hosting.
+
+     The three checks below are the ones the old in-memory throttle would have
+     FAILED, which is the whole reason this task exists. They call the throttle
+     functions directly rather than over HTTP because the property under test
+     is the KEYING - that a lock follows the account, not the address - and
+     Express reports every test request as 127.0.0.1 unless `trust proxy` is
+     set, so HTTP cannot vary the address without changing the server's
+     security posture to suit a test. */
+  console.log('\n=== the login throttle survives hosting (P11-T3) ===\n');
+
+  const failures = db.collection(AUTH_COLLECTIONS.loginFailures);
+  await auth.throttleReset(db);
+
+  /* 1. A DISTRIBUTED guesser. Five wrong passwords for one account, each from
+        a different address. The old throttle keyed on email+IP, so this was
+        five separate counters of one - no lock, ever, for the price of a
+        proxy list. */
+  const victim = 'locked-account@example.com';
+  for (let i = 0; i < 5; i++) {
+    await auth.throttleFail(db, victim, '203.0.113.' + (i + 1));
+  }
+  const spread = await auth.throttleCheck(db, victim, '203.0.113.99');
+  check('5 failures from 5 DIFFERENT addresses lock the account',
+        !!spread && spread.scope === 'account',
+        spread ? spread.minutes + ' minute(s), scope ' + spread.scope : 'NOT LOCKED');
+
+  check('and the lock applies from an address that never tried before',
+        !!(await auth.throttleCheck(db, victim, '198.51.100.7')),
+        'a fresh address gets no fresh budget');
+
+  /* CONTROL: the old email+IP keying, applied to the same five attempts.
+     Each address holds one failure, so under the old rule none of them is
+     anywhere near the limit of 5 - which is precisely the hole. */
+  const perAddress = await failures.find({ _id: /^ip:203\.0\.113\./ }).toArray();
+  check('CONTROL: under the OLD email+IP keying none of those 5 would have locked',
+        perAddress.length === 5 && perAddress.every(r => r.count === 1),
+        perAddress.length + ' address counter(s), each at ' +
+        (perAddress[0] ? perAddress[0].count : '?') + ' - the old rule needed 5 on ONE of them');
+
+  /* 2. SURVIVES A RESTART OR A SECOND INSTANCE. The counter is a document in
+        MongoDB, so there is no process memory to lose. Proven by reading it
+        back through the database rather than through the module that wrote
+        it - a module-level Map would be invisible here. */
+  const storedCounter = await failures.findOne({ _id: 'acct:' + victim });
+  check('the count lives in MongoDB, not in process memory',
+        !!storedCounter && storedCounter.count === 5, storedCounter ? 'count ' + storedCounter.count : 'NO DOCUMENT');
+  check('and MongoDB expires it on its own, so a lock cannot become permanent',
+        !!storedCounter && storedCounter.expiresAt instanceof Date,
+        storedCounter && storedCounter.expiresAt ? 'expiresAt ' + storedCounter.expiresAt.toISOString() : 'NO TTL FIELD');
+
+  /* 3. NOT A USERNAME ORACLE. An address with no account must answer the same
+        way, and in the same timing class, as one with an account. Before the
+        decoy hash, an unknown address skipped scrypt entirely and answered in
+        microseconds while a real one spent ~100ms - readable over a network. */
+  await auth.throttleReset(db);
+  const timed = async (email) => {
+    const t0 = process.hrtime.bigint();
+    const r = await post('/api/auth/login', { email: email, password: 'definitely-wrong' });
+    return { ms: Number(process.hrtime.bigint() - t0) / 1e6, status: r.status, body: r.body };
+  };
+  const known = await timed('twin@example.com');
+  await auth.throttleReset(db);
+  const unknown = await timed('nobody-has-this-address@example.com');
+
+  check('a known and an unknown address give the same status and message',
+        known.status === unknown.status && known.body.error === unknown.body.error,
+        known.status + ' / ' + unknown.status + '  "' + known.body.error + '"');
+
+  /* Same ORDER OF MAGNITUDE, not same number: scrypt timing varies run to run
+     and the machine is shared with the test suite. The failure this catches is
+     the microseconds-vs-100ms gap, which is a factor of hundreds. */
+  const ratio = Math.max(known.ms, unknown.ms) / Math.max(1, Math.min(known.ms, unknown.ms));
+  check('and they answer in the same timing class, so the lockout is not a username oracle',
+        ratio < 10,
+        known.ms.toFixed(1) + 'ms known vs ' + unknown.ms.toFixed(1) + 'ms unknown (ratio ' +
+        ratio.toFixed(1) + 'x)');
+
+  /* 4. A correct password clears the ACCOUNT counter but not the address one:
+        one success among many failures from an address is what credential
+        stuffing looks like at the moment it works. */
+  await auth.throttleReset(db);
+  await auth.throttleFail(db, 'twin@example.com', '203.0.113.50');
+  await auth.throttleClear(db, 'twin@example.com');
+  const acctGone = await failures.findOne({ _id: 'acct:twin@example.com' });
+  const ipKept = await failures.findOne({ _id: 'ip:203.0.113.50' });
+  check('a correct password clears the account counter',
+        !acctGone, acctGone ? 'still present' : 'cleared');
+  check("but NOT the address counter - that is what stuffing looks like when it lands",
+        !!ipKept, ipKept ? 'count ' + ipKept.count + ' kept' : 'WRONGLY CLEARED');
+
+  await auth.throttleReset(db);
 
   server.close();
   await users.deleteMany({});

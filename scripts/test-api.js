@@ -3,6 +3,12 @@
  * Runs against a throwaway database (wonderherb_test) so your working data is
  * never touched. Start it with: npm run test:api
  */
+/* THE TEST DATABASE IS LOCAL, ALWAYS. Pinned here rather than left to the
+   absence of a --env-file flag: once MONGO_URL points at Atlas (P11-T1), an
+   exported MONGO_URL in a shell would aim ~1,800 destructive checks - every
+   suite begins with deleteMany({}) - at the production cluster. Set
+   MONGO_URL_TEST only to run against a different TEST server. */
+process.env.MONGO_URL = process.env.MONGO_URL_TEST || 'mongodb://127.0.0.1:27017';
 process.env.MONGO_DB = process.env.MONGO_DB_TEST || 'wonderherb_test';
 process.env.PORT = process.env.PORT_TEST || '4111';
 
@@ -211,6 +217,109 @@ const post = (p, body) => fetch(BASE + p, {
   check('live stock appears in it', /"WH-A".*"80"/.test(csv.split('\r\n')[1]));
   check('a comma in a product name is quoted, not split',
     csv.split('\r\n')[1].includes('"Alpha, with comma"'));
+
+
+  /* ------------------------------------------------------------------------
+     P12-T5 item 1 - two writers on one page tree.
+
+     The scenario is the one from the plan, not an abstraction of it:
+     A opens a page, B edits and saves it, A then saves from the tree it
+     loaded. Before this guard existed A's save won silently and B's work was
+     gone, with no error and no trace, and the next publish shipped the
+     reversal.
+
+     The last check here is the NEGATIVE CONTROL and it is the point of the
+     block: it performs the OLD write - an unconditional replaceOne with
+     upsert, exactly what the route used to do - and asserts that it DOES
+     destroy B's content. Without it, every assertion above could pass against
+     a route that simply refused all writes, or against a scenario too weak to
+     lose data in the first place. */
+  console.log('\n=== page trees: two writers, and the stale one must lose ===\n');
+
+  const putPage = (slug, tree, ifMatch) => fetch(BASE + '/api/pages/' + encodeURIComponent(slug), {
+    method: 'PUT',
+    headers: Object.assign(headers(), ifMatch ? { 'If-Match': '"' + ifMatch + '"' } : {}),
+    body: JSON.stringify(tree)
+  }).then(async r => ({ status: r.status, etag: r.headers.get('etag'), body: await r.json() }));
+
+  const getPage = slug => fetch(BASE + '/api/pages/' + encodeURIComponent(slug), { headers: headers() })
+    .then(async r => ({ status: r.status, etag: r.headers.get('etag'), body: await r.json() }));
+
+  const treeWith = text => ({
+    slug: 'concurrency-probe', path: '/concurrency-probe.html',
+    title: { zh: '並發測試' },
+    sections: [{ type: 'text-block', fields: { body: { zh: text } } }]
+  });
+
+  let rc = await putPage('concurrency-probe', treeWith('version one'));
+  check('a page that does not exist is created without a precondition',
+        rc.status === 200 && rc.body.created === true, 'status ' + rc.status);
+
+  const loadedByA = await getPage('concurrency-probe');
+  check('GET hands the tree out with its version, as an ETag and in the body',
+        loadedByA.status === 200 && !!loadedByA.etag && !!loadedByA.body.updatedAt,
+        'etag ' + loadedByA.etag);
+
+  const versionA = new Date(loadedByA.body.updatedAt).toISOString();
+
+  /* B loads the same version and saves first. */
+  rc = await putPage('concurrency-probe', treeWith('B wrote this'), versionA);
+  check('B saves against the version it loaded, and is accepted', rc.status === 200,
+        'status ' + rc.status);
+
+  /* A now saves from the tree it loaded BEFORE B's write. */
+  const stale = await putPage('concurrency-probe', treeWith('A would have clobbered B'), versionA);
+  check('A saving from a stale read is REFUSED with 409',
+        stale.status === 409 && stale.body.conflict === 'stale',
+        'status ' + stale.status + ' ' + (stale.body.conflict || ''));
+  check('and the refusal names who changed it, so the editor can say so',
+        !!stale.body.changedBy && !!stale.body.currentUpdatedAt,
+        String(stale.body.changedBy));
+
+  let now = await getPage('concurrency-probe');
+  check("B's content survived A's stale save",
+        now.body.sections[0].fields.body.zh === 'B wrote this',
+        now.body.sections[0].fields.body.zh);
+
+  /* A client that sends no precondition has not read the current version, so
+     it cannot know what it is about to destroy. */
+  const naked = await putPage('concurrency-probe', treeWith('no precondition'));
+  check('a save on an EXISTING page with no If-Match is refused with 428',
+        naked.status === 428 && naked.body.conflict === 'precondition-required',
+        'status ' + naked.status);
+
+  now = await getPage('concurrency-probe');
+  check('and that refusal changed nothing either',
+        now.body.sections[0].fields.body.zh === 'B wrote this',
+        now.body.sections[0].fields.body.zh);
+
+  /* A reload gives A the current version, and the save then goes through. */
+  const afterReload = new Date(now.body.updatedAt).toISOString();
+  rc = await putPage('concurrency-probe', treeWith('A, after reloading'), afterReload);
+  check('after reloading, A saves successfully', rc.status === 200, 'status ' + rc.status);
+  now = await getPage('concurrency-probe');
+  check('and the reloaded save is what is stored',
+        now.body.sections[0].fields.body.zh === 'A, after reloading',
+        now.body.sections[0].fields.body.zh);
+
+  /* ---- THE NEGATIVE CONTROL ---------------------------------------------
+     The vulnerable write, performed directly against the collection: the
+     filter has no version in it and upsert is on. If this does NOT destroy
+     the other writer's content then the scenario above proves nothing. */
+  const pagesCol = db.collection('pages');
+  const beforeClobber = await pagesCol.findOne({ slug: 'concurrency-probe' });
+  await pagesCol.replaceOne(
+    { slug: 'concurrency-probe' },
+    Object.assign(treeWith('the OLD write, with no precondition'),
+                  { slug: 'concurrency-probe', updatedAt: new Date(), updatedBy: 'stale-writer' }),
+    { upsert: true });
+  const afterClobber = await pagesCol.findOne({ slug: 'concurrency-probe' });
+  check('CONTROL: the old unconditional write DOES destroy the other edit',
+        beforeClobber.sections[0].fields.body.zh === 'A, after reloading' &&
+        afterClobber.sections[0].fields.body.zh === 'the OLD write, with no precondition',
+        'so the 409 above is preventing real data loss, not refusing a write that was never dangerous');
+
+  await pagesCol.deleteMany({ slug: 'concurrency-probe' });
 
   server.close();
   for (const c of Object.values(COLLECTIONS)) await db.collection(c).deleteMany({});

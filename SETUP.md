@@ -134,6 +134,45 @@ account link stays hidden and the page says accounts are unavailable - the
 public pages look exactly as they did. The console falls back to the
 "continue without signing in" mode it had before, editing this browser's copy.
 
+
+## Locked out of sign-in
+
+Five wrong passwords lock an account for 15 minutes, then 30, then 60, doubling
+to a 24-hour cap. The lock follows **the account, not the address**, so trying
+from your phone or another network will not clear it — that is deliberate: a
+lock you can escape by changing IP stops nobody (P11-T3).
+
+A lock expires on its own; MongoDB deletes the record. You only need the steps
+below when someone cannot wait, or when an administrator is locked out of a
+hosted system and there is no other way in.
+
+**There is no "unlock" button and no endpoint for this, on purpose.** A route
+that clears a lockout is a route an attacker can aim at. The unlock is a
+database command, which means it needs the database credentials — something an
+attacker who had them would not need a lockout bypass for.
+
+Unlock one account:
+
+```
+mongosh "$MONGO_URL" --eval 'db.loginFailures.deleteMany({ _id: "acct:someone@example.com" })'
+```
+
+The `_id` is the literal string `acct:` followed by the lowercased email.
+
+See who is currently locked, and why:
+
+```
+mongosh "$MONGO_URL" --eval 'db.loginFailures.find().sort({ count: -1 }).pretty()'
+```
+
+An `ip:` row is an address that has failed against many accounts — one address
+spraying one password across every known login name. Clearing it is rarely what
+you want; it is usually the most interesting row in the collection.
+
+Every lockout is also written to the activity trail with module `security`, so
+the console shows them alongside content changes. The trail is never exported
+to `data/`, so no address or email reaches the published site.
+
 ## Sales
 
 The client's yearly sales workbook, as data. Staff enter each invoice on the

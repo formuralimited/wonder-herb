@@ -26,17 +26,45 @@
 # Ignore everything at the root.
 /*
 
-# The chat function, and nothing else in api/.
+# The chat function and the admin API, and nothing else in api/.
+# api/cms.js in particular stays excluded - see the note above.
 !/api
 /api/*
 !/api/chat.js
+!/api/index.js
 
-# What it reads. server/chat.js is the service itself - no database, so it
-# does not wait on Phase 11 - and data/ is the published content it answers
-# from, already public on GitHub Pages, so this adds no exposure.
+# What they read.
+#
+# server/chat.js is the chat service - no database, which is why it could ship
+# before Phase 11 and why it stays its OWN function: it keeps answering when
+# MongoDB does not.
+#
+# The rest is the admin API, added at P11-T1 when the database moved to Atlas
+# and the API stopped being a thing that only ran on a laptop. The note above
+# said "Phase 11 decides where that API lives; until then it does not live
+# here" - this is Phase 11 deciding.
+#
+# Named file by file rather than un-ignoring /server, so the next file added
+# to that directory does not ship by being adjacent to one that should.
 !/server
 /server/*
 !/server/chat.js
+!/server/index.js
+!/server/auth.js
+!/server/db.js
+!/server/sales.js
+!/server/sales-report.js
+!/server/stock.js
+!/server/reports.js
+
+# server/index.js imports this at module level, for the preview route's
+# stylesFrom/chromeFrom safety check. 44 lines, needs only fs and path.
+# The RENDERER ITSELF is deliberately not here: server/index.js requires it
+# lazily, inside the route, and answers "Renderer not built" if it is absent -
+# so preview degrades to a clear message instead of taking the API down.
+!/renderer
+/renderer/*
+!/renderer/source-page.js
 
 !/data
 

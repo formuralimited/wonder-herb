@@ -2,23 +2,6 @@
   "version": 2,
   "headers": [
     {
-      "source": "/(.*)\\.glb",
-      "headers": [
-        {
-          "key": "Access-Control-Allow-Origin",
-          "value": "*"
-        },
-        {
-          "key": "Content-Type",
-          "value": "model/gltf-binary"
-        },
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=31536000, immutable"
-        }
-      ]
-    },
-    {
       "source": "/data/(.*)",
       "headers": [
         {
@@ -52,6 +35,15 @@
   "functions": {
     "api/chat.js": {
       "includeFiles": "data/**"
+    },
+    "api/index.js": {
+      "maxDuration": 30
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index"
+    }
+  ]
 }

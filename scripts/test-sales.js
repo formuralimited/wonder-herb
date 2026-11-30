@@ -1,6 +1,12 @@
 /* Sales: invoices, customers, the stock link, the importer and the workbook.
  * Real Express, real MongoDB, a throwaway database.   npm run test:sales
  */
+/* THE TEST DATABASE IS LOCAL, ALWAYS. Pinned here rather than left to the
+   absence of a --env-file flag: once MONGO_URL points at Atlas (P11-T1), an
+   exported MONGO_URL in a shell would aim ~1,800 destructive checks - every
+   suite begins with deleteMany({}) - at the production cluster. Set
+   MONGO_URL_TEST only to run against a different TEST server. */
+process.env.MONGO_URL = process.env.MONGO_URL_TEST || 'mongodb://127.0.0.1:27017';
 process.env.MONGO_DB = process.env.MONGO_DB_TEST || 'wonderherb_test';
 process.env.PORT = process.env.PORT_TEST || '4115';
 

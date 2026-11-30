@@ -1,6 +1,12 @@
 /* The admin and the site talking to a real MongoDB-backed API in a real DOM.
  * Uses a throwaway database, so your working data is untouched.
  */
+/* THE TEST DATABASE IS LOCAL, ALWAYS. Pinned here rather than left to the
+   absence of a --env-file flag: once MONGO_URL points at Atlas (P11-T1), an
+   exported MONGO_URL in a shell would aim ~1,800 destructive checks - every
+   suite begins with deleteMany({}) - at the production cluster. Set
+   MONGO_URL_TEST only to run against a different TEST server. */
+process.env.MONGO_URL = process.env.MONGO_URL_TEST || 'mongodb://127.0.0.1:27017';
 process.env.MONGO_DB = process.env.MONGO_DB_TEST || 'wonderherb_test';
 const PORT = 4112;
 const API = 'http://localhost:' + PORT;

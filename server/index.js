@@ -21,6 +21,17 @@ const stock = require('./stock');
 const chat = require('./chat');
 
 const PORT = process.env.PORT || 4000;
+
+/* The connection string WITHOUT its credentials, for anything that prints or
+   returns it. Defined once because it was defined twice and only one of them
+   did it: /api/health stripped the password, the startup banner did not, and
+   the banner is the one that ends up in a log store.
+
+   Harmless while MongoDB was 127.0.0.1 with no password. At P11-T1 the URL
+   became an Atlas string with the database password in it, and `npm run dev`
+   printed it to stdout - which on Vercel is the function log, where a
+   credential then sits in plaintext for anyone with log access. */
+const SAFE_URL = String(URL).replace(/\/\/[^/@]*@/, '//');
 const app = express();
 
 app.use(cors());
@@ -163,7 +174,7 @@ app.get('/api/health', asyncRoute(async (req, res) => {
     counts[name] = await db.collection(COLLECTIONS[name]).countDocuments();
   }
   counts.homepage = await db.collection('homepage').countDocuments();
-  res.json({ ok: true, db: DB_NAME, url: URL.replace(/\/\/.*@/, '//'), counts });
+  res.json({ ok: true, db: DB_NAME, url: SAFE_URL, counts });
 }));
 
 /* ------------------------------------------------------------------ chat
@@ -388,6 +399,18 @@ app.post('/api/auth/signup', asyncRoute(async (req, res) => {
   res.status(201).json({ success: true, token: token, user: auth.publicUser(doc) });
 }));
 
+/* A password that is never going to match, hashed once at startup. It exists
+   so that a login for an address with NO ACCOUNT still does the same scrypt
+   work as one with an account.
+
+   Without it the throttle is still a username oracle, just a quieter one: the
+   message and the status code are already identical, but an unknown address
+   answers in microseconds while a known one spends scrypt's deliberate ~100ms.
+   Anyone can tell those apart over the network, and every administrator login
+   name on this project has already been public once (finding 22). P11-T3 asks
+   for "the same response and timing CLASS", and this is the timing half. */
+const TIMING_DECOY_HASH = auth.hashPassword('not-a-real-password-' + Date.now());
+
 app.post('/api/auth/login', asyncRoute(async (req, res) => {
   const db = await connect();
   await ensureAuthIndexes(db);
@@ -396,23 +419,50 @@ app.post('/api/auth/login', asyncRoute(async (req, res) => {
   const password = String(req.body.password || '');
   const ip = req.ip || '';
 
-  const waitMinutes = auth.throttleCheck(email, ip);
-  if (waitMinutes) {
-    return res.status(429).json({ error: 'Too many attempts. Try again in ' + waitMinutes + ' minute(s).' });
+  /* Read-only: a blocked attempt must not extend its own lock, or a bot could
+     hold an account out indefinitely without ever sending a password. */
+  const locked = await auth.throttleCheck(db, email, ip);
+  if (locked) {
+    return res.status(429).json({
+      error: 'Too many attempts. Try again in ' + locked.minutes + ' minute(s).'
+    });
   }
 
   const user = await db.collection(AUTH_COLLECTIONS.users).findOne({ email: email });
-  // one message for both halves, so this cannot be used to find out which
-  // addresses have accounts
-  const wrong = () => {
-    auth.throttleFail(email, ip);
-    res.status(401).json({ error: 'Wrong email or password' });
-  };
-  if (!user) return wrong();
-  if (!auth.verifyPassword(password, user.passwordHash)) return wrong();
-  if (user.status === 'disabled') return res.status(403).json({ error: 'This account has been disabled' });
 
-  auth.throttleClear(email, ip);
+  /* One message and one timing class for both halves, so neither can be used
+     to find out which addresses have accounts. */
+  const ok = user
+    ? auth.verifyPassword(password, user.passwordHash)
+    : (auth.verifyPassword(password, TIMING_DECOY_HASH), false);
+
+  if (!ok) {
+    const hit = await auth.throttleFail(db, email, ip);
+    /* A lockout is a security event and belongs in the trail the console
+       shows. Written straight to the collection rather than through
+       POST /api/activity, which requires a signed-in console user - and by
+       definition nobody signed in here. The email is already stored in the
+       counter document; this adds no new exposure, and the trail is never
+       exported to data/. */
+    if (hit.locked) {
+      await db.collection(COLLECTIONS.activity).insertOne({
+        at: new Date().toISOString(),
+        module: 'security',
+        text: 'Sign-in locked for ' + hit.minutes + ' minute(s) after ' +
+              hit.count + ' failed attempts (' + hit.scope + ')',
+        by: email,
+        pos: -Date.now(),
+        updatedAt: new Date()
+      }).catch(() => {});
+    }
+    return res.status(401).json({ error: 'Wrong email or password' });
+  }
+
+  if (user.status === 'disabled') {
+    return res.status(403).json({ error: 'This account has been disabled' });
+  }
+
+  await auth.throttleClear(db, email);
   const now = new Date();
   await db.collection(AUTH_COLLECTIONS.users)
     .updateOne({ _id: user._id }, { $set: { lastLoginAt: now } });
@@ -698,6 +748,49 @@ app.delete('/api/auth/users/:id', asyncRoute(async (req, res) => {
 const cleanSlug = v => String(v === undefined || v === null ? '' : v).trim().toLowerCase();
 const SLUG_OK = /^[a-z0-9][a-z0-9_-]*$/;
 
+/* ------------------------------------------------- page trees: concurrency
+   A page tree is handed out WITH its `updatedAt`, and a write must say which
+   version it is replacing. P12-T5, item 1 of the priority order, and the plan
+   calls it what it is: a live data-loss bug, worth fixing even if the Publish
+   button is never built.
+
+   What it was. `replaceOne({ slug }, doc, { upsert: true })` - an
+   unconditional whole-document replace. `updatedAt` was written and never read
+   back as a precondition. So:
+
+       10:00  A opens 典型病例 in the editor
+       10:05  B edits the same page and saves
+       10:10  A saves, from the tree loaded at 10:00
+
+   B's work is gone. No error, no warning, no trace, and the next publish ships
+   the reversal. This is finding 25's shape on the page-tree path - "no write
+   path may delete a field its caller was not shown" - except here the write
+   deletes an entire other person's edit.
+
+   What it is now. GET sends `ETag: "<updatedAt ISO>"`. PUT requires
+   `If-Match` and replaces with that value in the FILTER, without upsert, so
+   the compare and the swap are one atomic operation in the database rather
+   than a read followed by a hopeful write. A stale writer matches nothing and
+   gets 409 naming who holds the page and since when, which is what lets the
+   editor say "someone else changed this page" and offer to reload.
+
+   Why a missing If-Match on an existing page is 428 and not an overwrite: a
+   client that does not send one has not read the current version, so it cannot
+   know what it is about to destroy. Refusing is the only honest answer.
+   Creating a page that does not exist yet needs no If-Match - there is nothing
+   to lose. */
+
+const etagOf = doc => '"' + new Date(doc.updatedAt || 0).toISOString() + '"';
+
+/* `If-Match: "2026-11-28T…Z"` -> a Date, or null if absent/unusable. Quotes are
+   part of the HTTP syntax, not the value. */
+function ifMatchDate(req) {
+  const raw = String(req.get('If-Match') || '').trim().replace(/^"|"$/g, '');
+  if (!raw) return null;
+  const d = new Date(raw);
+  return isNaN(d.getTime()) ? null : d;
+}
+
 app.get('/api/pages', asyncRoute(async (req, res) => {
   const db = await connect();
   res.json(await db.collection(PAGE_COLLECTIONS.pages)
@@ -709,6 +802,10 @@ app.get('/api/pages/:slug', asyncRoute(async (req, res) => {
   const doc = await db.collection(PAGE_COLLECTIONS.pages)
     .findOne({ slug: cleanSlug(req.params.slug) }, { projection: { _id: 0 } });
   if (!doc) return res.status(404).json({ error: 'No such page: ' + req.params.slug });
+  /* The version the caller must hand back to write. Also in the body as
+     `updatedAt`, because a browser cannot read ETag off a cross-origin
+     response without the header being exposed, and the editor needs it. */
+  res.set('ETag', etagOf(doc));
   res.json(doc);
 }));
 
@@ -727,13 +824,66 @@ app.put('/api/pages/:slug', asyncRoute(async (req, res) => {
     return res.status(400).json({ error: 'A page tree needs a sections array' });
   }
   const db = await connect();
+  const pages = db.collection(PAGE_COLLECTIONS.pages);
+
   const { _id, ...rest } = body;          // the slug in the URL wins
   const doc = Object.assign({}, rest, {
     slug: slug, updatedAt: new Date(), updatedBy: actor.user.email
   });
-  await db.collection(PAGE_COLLECTIONS.pages)
-    .replaceOne({ slug: slug }, doc, { upsert: true });
-  res.json({ success: true, slug: slug, sections: doc.sections.length });
+
+  const existing = await pages.findOne({ slug: slug }, { projection: { _id: 0, updatedAt: 1, updatedBy: 1 } });
+
+  /* A page that does not exist yet: nothing to overwrite, so no precondition
+     is needed. Created with insertOne, NOT upsert - between the findOne above
+     and this line someone else may have created it, and insertOne's duplicate
+     key is how we find out instead of silently replacing their new page. */
+  if (!existing) {
+    try {
+      await pages.insertOne(doc);
+    } catch (e) {
+      if (e && e.code === 11000) {
+        return res.status(409).json({
+          error: 'Someone else created this page a moment ago.',
+          slug: slug, conflict: 'created'
+        });
+      }
+      throw e;
+    }
+    res.set('ETag', etagOf(doc));
+    return res.json({ success: true, slug: slug, sections: doc.sections.length, created: true,
+                      updatedAt: doc.updatedAt });
+  }
+
+  const expected = ifMatchDate(req);
+  if (!expected) {
+    return res.status(428).json({
+      error: 'This page already exists, so a save must say which version it is replacing. ' +
+             'Send If-Match with the updatedAt you loaded.',
+      slug: slug,
+      currentUpdatedAt: existing.updatedAt,
+      conflict: 'precondition-required'
+    });
+  }
+
+  /* THE ATOMIC COMPARE-AND-SWAP. `updatedAt` is in the FILTER, and there is no
+     upsert: if the stored version is not the one the caller read, this matches
+     nothing and writes nothing. Two writers cannot both win. */
+  const r = await pages.replaceOne({ slug: slug, updatedAt: expected }, doc);
+  if (r.matchedCount === 0) {
+    return res.status(409).json({
+      error: 'Someone else changed this page since you opened it. ' +
+             'Reload it to see their version - your save was not applied.',
+      slug: slug,
+      conflict: 'stale',
+      yourVersion: expected,
+      currentUpdatedAt: existing.updatedAt,
+      changedBy: existing.updatedBy || null
+    });
+  }
+
+  res.set('ETag', etagOf(doc));
+  res.json({ success: true, slug: slug, sections: doc.sections.length,
+             updatedAt: doc.updatedAt });
 }));
 
 /* ---------------------------------------------------------------- preview
@@ -873,14 +1023,26 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.static(SITE_ROOT, {
-  dotfiles: 'ignore',
-  extensions: ['html'],
-  setHeaders(res, filePath) {
-    // editing a page and refreshing should show the edit
-    if (/\.(html|json|csv)$/i.test(filePath)) res.setHeader('Cache-Control', 'no-cache');
-  }
-}));
+/* DEV ONLY, and now enforced rather than described. The comment above has
+   always said "in production the files are served by GitHub Pages / Vercel and
+   this server does not exist" - true until P11-T1, when this app started being
+   imported BY Vercel as a serverless function. There it would happily serve
+   whatever the deploy happens to contain, which is a static file server nobody
+   asked for sitting on the API's origin. The allow-list in .vercelignore keeps
+   that set small, but "small" is not the same as "intended".
+
+   Mounted only when this file is the process being run, which is exactly when
+   it is wanted: `npm run dev`, one command for the site and the API. */
+if (require.main === module) {
+  app.use(express.static(SITE_ROOT, {
+    dotfiles: 'ignore',
+    extensions: ['html'],
+    setHeaders(res, filePath) {
+      // editing a page and refreshing should show the edit
+      if (/\.(html|json|csv)$/i.test(filePath)) res.setHeader('Cache-Control', 'no-cache');
+    }
+  }));
+}
 
 if (require.main === module) {
   connect()
@@ -894,10 +1056,10 @@ if (require.main === module) {
          and the new admin when P11-T2 builds it. Until then there is no admin
          UI at all, by decision. */
       console.log('API                  ->  http://localhost:' + PORT + '/api/health');
-      console.log('MongoDB              ->  ' + URL + '/' + DB_NAME);
+      console.log('MongoDB              ->  ' + SAFE_URL + '  db ' + DB_NAME);
     }))
     .catch(err => {
-      console.error('Cannot reach MongoDB at ' + URL);
+      console.error('Cannot reach MongoDB at ' + SAFE_URL);
       console.error(err.message);
       process.exit(1);
     });

@@ -9,7 +9,21 @@ let db;
 
 async function connect() {
   if (db) return db;
-  client = new MongoClient(URL, { serverSelectionTimeoutMS: 3000 });
+  /* 3 seconds was right while MongoDB ran on the same machine. Hosted
+     (P11-T1) every connection is an internet round trip plus an SRV lookup
+     and a TLS handshake, and a serverless cold start pays all three at once -
+     so 3s turns an ordinary slow moment into a failed request. 10s is still
+     short enough that a genuinely unreachable database fails fast rather than
+     hanging the admin.
+
+     maxPoolSize is small on purpose: Atlas's free M0 tier allows 500
+     connections in total, and every warm serverless instance keeps its own
+     pool. A default pool of 100 per instance would exhaust the cluster with
+     five instances awake. */
+  client = new MongoClient(URL, {
+    serverSelectionTimeoutMS: 10000,
+    maxPoolSize: 10
+  });
   await client.connect();
   db = client.db(DB_NAME);
   return db;
@@ -36,7 +50,12 @@ const COLLECTIONS = {
    hashes and sessions must never travel either route. */
 const AUTH_COLLECTIONS = {
   users: 'users',
-  sessions: 'sessions'
+  sessions: 'sessions',
+  /* Login failure counters (P11-T3). Shared by every instance and expired by
+     MongoDB itself, because an in-memory throttle is no throttle once the API
+     is hosted on more than one process. Holds an email and a count - no
+     passwords, no hashes - and is never exported. */
+  loginFailures: 'loginFailures'
 };
 
 /* Sales records: customers (with their negotiated prices) and invoices.
@@ -106,6 +125,10 @@ async function ensureAuthIndexes(db) {
   await db.collection(AUTH_COLLECTIONS.users).createIndex({ role: 1 });
   await db.collection(AUTH_COLLECTIONS.sessions).createIndex({ userId: 1 });
   await db.collection(AUTH_COLLECTIONS.sessions)
+    .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  /* MongoDB deletes a stale lockout on its own, so nothing has to remember to
+     sweep and a forgotten sweep cannot lock someone out for good. */
+  await db.collection(AUTH_COLLECTIONS.loginFailures)
     .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 }
 

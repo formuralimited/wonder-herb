@@ -20,7 +20,7 @@
       "en": "University research and clinical evidence on the anti-tumour and immune-regulating effects of Yunzhi PSP Essence."
     },
     "ogType": "website",
-    "image": "https://lh3.googleusercontent.com/d/1mQafHatzw_gwbV_J9Y5AmwIAUS9r8SEi",
+    "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/articles-image-67fa1afe.png",
     "breadcrumb": [
       {
         "name": {
@@ -42,7 +42,7 @@
         "@type": "Product",
         "name": "雲芝糖肽精華 PSP (標準裝)",
         "description": "每瓶500粒，雲芝糖肽有效成分 >90%，多醣肽含量超國家標準1.8倍，強化免疫調節，適合長期輔助療程。GMP認證、雙重檢測。",
-        "image": "https://lh3.googleusercontent.com/d/1j4nnDKPYyQ7naWRboMd3fPS8pvrlEtDq",
+        "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-1-image-1b4bf564.jpg",
         "sku": "WH-PSP-500",
         "brand": {
           "@type": "Brand",
@@ -115,7 +115,7 @@
           "en": "International Peer-Reviewed Journals & University Studies · Scientific Evidence for Wonder Herb Yunzhi PSP"
         },
         "headingId": "research-heading",
-        "videoUrl": "https://video.wixstatic.com/video/11062b_d578b9d4ffba48c68d086ec29fe9e6f0/1080p/mp4/file.mp4"
+        "videoUrl": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-6-videourl-d433c33d.mp4"
       }
     },
     {
@@ -268,7 +268,7 @@
               "zh": "研究證明複合配方「康草堂雲芝糖肽 PSP + T3」的功效倍增 (PDF)",
               "en": "Study confirms synergistic efficacy of 'Wonder Herb Yunzhi PSP + T3' formula (PDF)"
             },
-            "href": "https://www.wonder-herb.com/_files/ugd/b3683f_5ce3d5e304d54d13bfd3390f8f6f676f.pdf",
+            "href": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/research-3-0-href-15607330.pdf",
             "icon": "fas fa-file-pdf",
             "aria": {
               "zh": "下載研究報告：康草堂雲芝糖肽 PSP + T3 功效倍增 (PDF)",
@@ -280,7 +280,7 @@
               "zh": "瀋陽醫科大學對「乙肝清」進行的研究實證 (PDF)",
               "en": "Shenyang Medical University Research on 'Hep BQ capsules' (PDF)"
             },
-            "href": "https://www.wonder-herb.com/_files/ugd/b3683f_3993ef273f2e40f099fc273347403ea5.pdf",
+            "href": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/research-3-1-href-4283ac64.pdf",
             "icon": "fas fa-file-pdf",
             "aria": {
               "zh": "下載瀋陽醫科大學對乙肝清的研究報告 (PDF)",

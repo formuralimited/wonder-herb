@@ -2808,3 +2808,116 @@ field, so a tree that wants to set them still can and a tree that does not still
 language. Simplified Chinese preserved exactly as it was for `zh` — these three strings are
 simplified while the rest of the site is traditional, which is a pre-existing inconsistency in the
 source pages and was not "corrected" here.
+
+
+## Finding 49 — a media URL in code, where the scanner does not look (third of its kind)
+
+`renderer/head.js` held two Google Drive URLs as literals: `SITE.logo`, the Organization node's
+logo in every page's JSON-LD, and `SITE.image`, the site-wide `og:image` fallback used whenever a
+page tree sets no `seo.image`.
+
+The Phase 10 repoint moved **89 media references** out of MongoDB and `data/site.json` onto the
+bucket. These two did not move, because the repoint sweeps `data/` and a URL written in code is
+invisible to it. The result would have shipped a site whose every page carried a logo and a social
+preview pointing at Google Drive — which dies with the client's account at cutover — while every
+gate reported the move complete. `check:media` would have passed, because it also reads `data/`.
+
+**THIS IS THE THIRD INSTANCE OF ONE PATTERN: an asset in a place the scanner does not look.**
+
+| # | where it hid | what found it |
+|---|---|---|
+| 1 | `www.wonder-herb.com/_files/ugd/` — a media path on our OWN domain, so the host looked like ours | asking, not a gate (finding 1) |
+| 2 | Drive `/file/d/.../view` links — no extension, no media word in the URL | widening the shape heuristic |
+| 3 | `renderer/head.js` literals — not in `data/` at all | comparing rendered HTML against HEAD+substitution, byte for byte |
+
+Each time the scanner was correct about the places it looked at, and each time the asset was
+somewhere else. The shape of the bug is not "the regex was wrong" — it is **"the corpus was
+wrong"**. A sweep is only as good as the set of files it opens, and nothing tells you what you did
+not open.
+
+Two near misses in the same hour belong here, because both are the same shape one level down:
+
+- The reconciliation that reported **"UNCOVERED references 0"** scanned `data/` only. It was true
+  and useless; `head.js` was already wrong when it printed.
+- `scripts/repoint-media.js` first reported outstanding work by asking *"which manifest ASSETS did
+  the database not account for?"*. `site.json.chrome.logo` and the faq page's `seo.image` are the
+  same image, so the database covering one hid the other — the site-wide logo, invisible behind a
+  shared asset. Asking about **references** instead of **assets** exposed it.
+
+**Fixed 21 Nov 2026.** Both URLs are data: `chrome.logo` and the new `seo.defaultImage` in
+`data/site.json`, read by `renderer/head.js` at load. **Deliberately with no fallback literal** — a
+missing value now breaks the render loudly, because a silent fallback to a dead Drive link is
+precisely the failure being removed.
+
+**The corpus is now a checked fact, not an assumption.** Swept 21 Nov 2026 over every TRACKED file
+in `renderer/ sections/ assets/ editor/ server/ api/ scripts/` for the five media hosts and
+`/_files/ugd/`: **no media URL the site serves lives outside `data/`.** The only remaining real
+Drive URL in tracked source is `renderer/sample/products.json`, the P5-T1 fixture used solely by
+`test:render` and never rendered to the site.
+
+**NOT GATED.** No suite asserts that media URLs are absent from code. The protection is that the
+two that existed are gone and the corpus has been swept once. The sweep is a MANUAL gate and
+belongs to whoever next moves a media host — run it and expect only `scripts/` fixtures and control
+patterns, plus `renderer/sample/products.json`:
+
+    git grep -nIE "https?://(lh3[.]googleusercontent[.]com|drive[.]google[.]com|static[.]wixstatic[.]com|video[.]wixstatic[.]com|flagcdn[.]com)|/_files/ugd/" -- renderer/ sections/ assets/ editor/ server/ api/ scripts/
+
+---
+
+## Finding 50 — the hero's 3D models take 3.5 seconds, and the homepage shows a poster until they arrive
+
+**Measured 21 Nov 2026**, immediately after the Phase 10 move: `bottle-pt3-f17baa11.glb` 17.8 MB in
+**3,667 ms**; `bottle-yunzhi-8a589a02.glb` 17.8 MB in **3,230 ms** — about 5 MB/s from the OSS
+bucket. Four models, one per hero slide.
+
+**Cause.** The models used to be committed files served from the same origin as the page: local,
+effectively instant. They are now fetched from `wonderherb.oss-cn-hongkong.aliyuncs.com`, a raw
+Alibaba bucket endpoint with no CDN in front of it. Nothing is wrong with the move or the bucket —
+the bytes are correct, CORS is correct, and `check:media` passes. The cost is latency.
+
+**What a visitor sees.** The slide's pre-rendered product photograph for about three and a half
+seconds, then the model. The degradation path works exactly as designed (project decision: *a 3D
+model degrades to a photograph*; the loader does not clear the container until the model is in the
+scene), and it is visible in the Phase 10 visual diff: the before capture caught slide 4 with its
+model rendered, the after caught slide 5 still on its poster.
+
+**This is a real regression against the live site, not a nice-to-have.** It is the first thing a
+visitor sees on the homepage.
+
+**Owned by Phase 18, as a NAMED CUTOVER REQUIREMENT.** The fix is a CDN or the custom domain in
+front of OSS, not a change to the models or the loader. It joins the existing Phase 18 requirement
+that the bucket must not be served from its raw provider endpoint at cutover — the same class of
+requirement, for the same reason. **The custom domain must land before cutover.** Because every
+model URL is a tree field (project decision: *a heavy or externally hosted asset is a TREE FIELD,
+never markup*), the change is a data edit and a re-render, not a code change.
+
+**NOT GATED.** No suite measures load time. Phase 18 must re-measure and record the result before
+cutover is allowed to proceed.
+
+---
+
+## Finding 51 — a repoint script stamped `updatedBy` into published data
+
+`scripts/repoint-media.js` set `updatedAt` and `updatedBy` alongside every field it rewrote. That
+reads like good bookkeeping. It is a data leak.
+
+The page-tree export strips both fields, which is what made it look safe — the 15 trees in
+`data/pages/` were clean. **The products export does not.** `updatedBy` landed in
+`data/products.json`, a published file in a PUBLIC repository, on all six products.
+
+Caught by `scripts/test-data.js`, `no bookkeeping or identity field`, which failed on
+`data/products.json: "updatedBy"`. It would have failed the deploy too, since `test:data` is a gate
+in `.github/workflows/static.yml` ahead of the upload step. The gate did its job; the script should
+not have made it necessary.
+
+**Fixed 21 Nov 2026:** the field was unset on the six products, and `scripts/repoint-media.js` no
+longer stamps anything.
+
+> **THE RULE, so the next script does not reinvent it: the commit is the audit trail. No script
+> writes identity or bookkeeping fields into data that gets exported.** If you want to know who
+> changed what and when, `git log` already knows, in a file nobody publishes. An `updatedBy` column
+> in `data/` is at best duplication and at worst a name in a public repository.
+>
+> It is gated: `scripts/test-data.js`, `no bookkeeping or identity field`. Note what the gate does
+> NOT do — it checks the exported FILES, not the scripts, so a field written to a collection whose
+> export happens to strip it will pass silently. The rule covers what the gate cannot see.

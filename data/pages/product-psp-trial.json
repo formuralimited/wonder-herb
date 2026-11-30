@@ -21,7 +21,7 @@
       "en": "Wonder Herb Yunzhi PSP Essence Trial Pack: active ingredients above 90%, made in a Canadian GMP facility, with university research confirming it raises immunity."
     },
     "ogType": "product",
-    "image": "https://static.wixstatic.com/media/b3683f_33a97500a0794f629de24db948fa66d7~mv2.jpg",
+    "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/product-psp-trial-image-712877ad.jpg",
     "breadcrumb": [
       {
         "name": {
@@ -49,7 +49,7 @@
       {
         "@type": "Product",
         "name": "雲芝糖肽精華 (PSP) 試用裝",
-        "image": "https://static.wixstatic.com/media/b3683f_33a97500a0794f629de24db948fa66d7~mv2.jpg",
+        "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/product-psp-trial-image-712877ad.jpg",
         "description": "康草堂雲芝糖肽精華 PSP 試用裝，有效成份高達90%以上，加拿大GMP藥廠生產，適合初次體驗及短期輔助。",
         "sku": "WH-PSP-60",
         "brand": {
@@ -121,14 +121,14 @@
       "fields": {
         "images": [
           {
-            "src": "https://static.wixstatic.com/media/b3683f_33a97500a0794f629de24db948fa66d7~mv2.jpg",
+            "src": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/product-psp-trial-image-712877ad.jpg",
             "alt": {
               "zh": "PSP 試用裝正面",
               "en": "PSP Trial Pack, front"
             }
           },
           {
-            "src": "https://static.wixstatic.com/media/b3683f_b209ae1f489d4cf0a562b1b0651d30c7~mv2.jpg",
+            "src": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/product-psp-trial-0-1-src-fbc81f74.jpg",
             "alt": {
               "zh": "PSP 試用裝實拍",
               "en": "PSP Trial Pack, product photo"

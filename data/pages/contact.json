@@ -20,7 +20,7 @@
       "en": "Wonder Herb contact details: Asia head office, China office, and distributors in Canada, Australia and the USA."
     },
     "ogType": "website",
-    "image": "https://static.wixstatic.com/media/b3683f_b7c386343b774bd3a28a2720f4237d3a~mv2.png",
+    "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/contact-image-a2f03db5.png",
     "breadcrumb": [
       {
         "name": {
@@ -130,7 +130,7 @@
               "zh": "亞洲總部",
               "en": "Asia Headquarters"
             },
-            "flag": "https://flagcdn.com/hk.svg",
+            "flag": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/contact-1-0-flag-4c7cbced.svg",
             "flagAlt": {
               "zh": "Hong Kong Flag",
               "en": "Hong Kong Flag"
@@ -185,7 +185,7 @@
               "zh": "中國辦事處",
               "en": "China Office"
             },
-            "flag": "https://flagcdn.com/cn.svg",
+            "flag": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/contact-1-1-flag-ce797608.svg",
             "flagAlt": {
               "zh": "China Flag",
               "en": "China Flag"
@@ -212,7 +212,7 @@
               "zh": "加拿大分銷商",
               "en": "Canada Distributor"
             },
-            "flag": "https://flagcdn.com/ca.svg",
+            "flag": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/contact-1-2-flag-3cd6c2b9.svg",
             "flagAlt": {
               "zh": "Canada Flag",
               "en": "Canada Flag"
@@ -252,7 +252,7 @@
               "zh": "澳洲分銷商",
               "en": "Australia Distributor"
             },
-            "flag": "https://flagcdn.com/au.svg",
+            "flag": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/contact-1-3-flag-b826e039.svg",
             "flagAlt": {
               "zh": "Australia Flag",
               "en": "Australia Flag"
@@ -292,7 +292,7 @@
               "zh": "美國分銷商",
               "en": "USA Distributor"
             },
-            "flag": "https://flagcdn.com/us.svg",
+            "flag": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/contact-1-4-flag-e1792c01.svg",
             "flagAlt": {
               "zh": "USA Flag",
               "en": "USA Flag"

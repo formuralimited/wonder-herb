@@ -20,7 +20,7 @@
       "en": "Over 20 years of experience. Yunzhi PSP Essence with active ingredients >90%, made in a Canadian GMP facility; university research confirms the combined formula doubles the effect."
     },
     "ogType": "website",
-    "image": "https://static.wixstatic.com/media/470fe2_a0d61950ab3941c0b30acc8c6561ce3b~mv2.png",
+    "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-image-845dcf97.png",
     "breadcrumb": [],
     "jsonld": [
       {
@@ -40,7 +40,7 @@
         "alternateName": "Yunzhi PSP Essence Standard Pack",
         "description": "500粒裝雲芝糖肽精華，多醣肽有效成份含量高達90%以上，遠超國家標準49.5%，適合長期免疫調節輔助療程。",
         "sku": "WH-PSP-500",
-        "image": "https://lh3.googleusercontent.com/d/1j4nnDKPYyQ7naWRboMd3fPS8pvrlEtDq",
+        "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-1-image-1b4bf564.jpg",
         "brand": {
           "@id": "https://www.wonder-herb.com/#organization"
         },
@@ -69,7 +69,7 @@
         "alternateName": "Yunzhi PSP + T3 Synergistic Formula",
         "description": "大學研究證實PSP與T3三烯生育醇複合配方功效倍增，頑疾輔助首選。",
         "sku": "WH-PSP-T3",
-        "image": "https://lh3.googleusercontent.com/d/1NNv7Wxa-i8YbBEgfV7qVz5AgKpsog8Kb",
+        "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-2-image-fb1e5451.jpg",
         "brand": {
           "@id": "https://www.wonder-herb.com/#organization"
         },
@@ -98,7 +98,7 @@
         "alternateName": "Yunzhi PSP Essence Trial Pack",
         "description": "60粒試用裝，多醣肽含量超國家標準1.8倍，初次體驗佳。",
         "sku": "WH-PSP-060",
-        "image": "https://lh3.googleusercontent.com/d/1IXyoFL7qF2rpB5C-o6C3c1RVRBqoUMMk",
+        "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-3-image-0d41b21d.jpg",
         "brand": {
           "@id": "https://www.wonder-herb.com/#organization"
         },
@@ -127,7 +127,7 @@
         "alternateName": "Hep BQ capsules Herbal Liver Support",
         "description": "天然草本護肝配方，抑制HBV，減輕肝纖維化。",
         "sku": "WH-HEPA-001",
-        "image": "https://lh3.googleusercontent.com/d/1JshjDnhbCCCsQNUZOD3XnPz6Haw9Q_eE",
+        "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-4-image-33a6f1df.jpg",
         "brand": {
           "@id": "https://www.wonder-herb.com/#organization"
         },
@@ -156,7 +156,7 @@
         "alternateName": "MemoProve Brain Health",
         "description": "奧地利研發配方，修復腦細胞，提升記憶力與專注力。",
         "sku": "WH-MEMO-001",
-        "image": "https://lh3.googleusercontent.com/d/1DqnWVDZa45TvoRKRguh-IT4i_sfYbQhn",
+        "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-5-image-98139cfe.jpg",
         "brand": {
           "@id": "https://www.wonder-herb.com/#organization"
         },
@@ -320,7 +320,7 @@
         "slides": [
           {
             "type": "image",
-            "src": "https://static.wixstatic.com/media/470fe2_a0d61950ab3941c0b30acc8c6561ce3b~mv2.png",
+            "src": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-image-845dcf97.png",
             "alt": {
               "zh": "康草堂 Wonder Herb 品牌形象",
               "en": "Wonder Herb brand image"
@@ -328,12 +328,12 @@
           },
           {
             "type": "model",
-            "src": "bottle_HEP.glb",
+            "src": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/bottle-hep-5f63254d.glb",
             "alt": {
               "zh": "乙肝清 草本護肝",
               "en": "Hep BQ capsules - herbal liver support"
             },
-            "poster": "https://lh3.googleusercontent.com/d/1JshjDnhbCCCsQNUZOD3XnPz6Haw9Q_eE",
+            "poster": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-4-image-33a6f1df.jpg",
             "posterAlt": {
               "zh": "乙肝清",
               "en": "Hep BQ capsules"
@@ -341,7 +341,7 @@
           },
           {
             "type": "image",
-            "src": "https://lh3.googleusercontent.com/d/1DqnWVDZa45TvoRKRguh-IT4i_sfYbQhn",
+            "src": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-5-image-98139cfe.jpg",
             "alt": {
               "zh": "憶活素 MemoProve 腦部保健",
               "en": "MemoProve - brain health"
@@ -349,12 +349,12 @@
           },
           {
             "type": "model",
-            "src": "bottle_PEPTIDES.glb",
+            "src": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/bottle-peptides-77155d64.glb",
             "alt": {
               "zh": "雲芝糖肽精華 PSP 3D 模型",
               "en": "Yunzhi PSP Essence 3D model"
             },
-            "poster": "https://lh3.googleusercontent.com/d/1j4nnDKPYyQ7naWRboMd3fPS8pvrlEtDq",
+            "poster": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-1-image-1b4bf564.jpg",
             "posterAlt": {
               "zh": "雲芝糖肽精華 (PSP) – 標準裝",
               "en": "Yunzhi PSP Essence - Standard Pack"
@@ -362,12 +362,12 @@
           },
           {
             "type": "model",
-            "src": "bottle_PT3.glb",
+            "src": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/bottle-pt3-f17baa11.glb",
             "alt": {
               "zh": "PT3 3D 模型",
               "en": "PT3 3D model"
             },
-            "poster": "https://lh3.googleusercontent.com/d/1zKGlugAcxcelvZXRiYFjOR5ZVdrUQOPG",
+            "poster": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-0-4-poster-bb9575f2.jpg",
             "posterAlt": {
               "zh": "PT3 (指定診所發售)",
               "en": "PT3 (Clinic Only)"
@@ -375,12 +375,12 @@
           },
           {
             "type": "model",
-            "src": "bottle_YUNZHI.glb",
+            "src": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/bottle-yunzhi-8a589a02.glb",
             "alt": {
               "zh": "雲芝精華 3D 模型",
               "en": "Yunzhi Essence 3D model"
             },
-            "poster": "https://lh3.googleusercontent.com/d/1NNv7Wxa-i8YbBEgfV7qVz5AgKpsog8Kb",
+            "poster": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-2-image-fb1e5451.jpg",
             "posterAlt": {
               "zh": "T3 配方",
               "en": "T3 Formula"
@@ -632,7 +632,7 @@
         "container": false
       },
       "fields": {
-        "videoUrl": "https://video.wixstatic.com/video/11062b_d578b9d4ffba48c68d086ec29fe9e6f0/1080p/mp4/file.mp4",
+        "videoUrl": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-6-videourl-d433c33d.mp4",
         "videoType": "video/mp4",
         "heading": {
           "zh": "真實康復見證 & 典型病例",

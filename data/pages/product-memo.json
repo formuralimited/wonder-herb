@@ -21,7 +21,7 @@
       "en": "Wonder Herb MemoProve, a formula developed by EVER PHARMA of Austria. Helps repair brain cells and strengthen memory and concentration."
     },
     "ogType": "product",
-    "image": "https://static.wixstatic.com/media/b3683f_71a3aaf0f54147018f40440ab43e91cf~mv2.jpg",
+    "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/product-memo-image-2278bdcc.jpg",
     "breadcrumb": [
       {
         "name": {
@@ -49,7 +49,7 @@
       {
         "@type": "Product",
         "name": "憶活素 MemoProve",
-        "image": "https://static.wixstatic.com/media/b3683f_71a3aaf0f54147018f40440ab43e91cf~mv2.jpg",
+        "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/product-memo-image-2278bdcc.jpg",
         "description": "康草堂憶活素 MemoProve，奧地利 EVER PHARMA 研發配方，有助修復腦細胞，增強記憶力及專注力。",
         "sku": "WH-MEMO-60",
         "brand": {
@@ -121,14 +121,14 @@
       "fields": {
         "images": [
           {
-            "src": "https://static.wixstatic.com/media/b3683f_71a3aaf0f54147018f40440ab43e91cf~mv2.jpg",
+            "src": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/product-memo-image-2278bdcc.jpg",
             "alt": {
               "zh": "憶活素正面",
               "en": "MemoProve, front"
             }
           },
           {
-            "src": "https://lh3.googleusercontent.com/d/1DqnWVDZa45TvoRKRguh-IT4i_sfYbQhn",
+            "src": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-5-image-98139cfe.jpg",
             "alt": {
               "zh": "憶活素產品實拍",
               "en": "MemoProve, product photo"

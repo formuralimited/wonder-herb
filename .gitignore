@@ -49,3 +49,13 @@ renderer/.out/
 # Git straight back into Git, under a different name. data/media-plan.json
 # and data/media-manifest.json are the committed record; the bytes are not.
 media/.staging/
+
+# 3D models. Moved to Alibaba OSS at Phase 10 (P10-T6) and untracked with
+# `git rm --cached`: 72 MB that redeployed on every push to main, for files
+# that never change. The four the homepage uses are referenced from the page
+# tree as OSS URLs - a heavy or externally hosted asset is a TREE FIELD, never
+# markup - so moving them again at Phase 18 is a data edit and a re-render.
+# They are still on disk locally; this keeps them from being re-added.
+# Recoverable from history: git show b7f9f96:bottle_HEP.glb > bottle_HEP.glb
+*.glb
+*.gltf

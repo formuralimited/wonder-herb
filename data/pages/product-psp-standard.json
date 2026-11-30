@@ -21,7 +21,7 @@
       "en": "Wonder Herb Yunzhi PSP Essence Standard Pack: active ingredients above 90%, made in a Canadian GMP facility, with university research confirming doubled efficacy."
     },
     "ogType": "product",
-    "image": "https://lh3.googleusercontent.com/d/1j4nnDKPYyQ7naWRboMd3fPS8pvrlEtDq",
+    "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-1-image-1b4bf564.jpg",
     "breadcrumb": [
       {
         "name": {
@@ -49,7 +49,7 @@
       {
         "@type": "Product",
         "name": "雲芝糖肽精華 (PSP) 標準裝",
-        "image": "https://lh3.googleusercontent.com/d/1j4nnDKPYyQ7naWRboMd3fPS8pvrlEtDq",
+        "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-1-image-1b4bf564.jpg",
         "description": "康草堂雲芝糖肽精華 PSP 標準裝，有效成份高達90%以上，加拿大GMP藥廠生產，適合長期輔助療程。",
         "sku": "WH-PSP-500",
         "brand": {
@@ -121,7 +121,7 @@
       "fields": {
         "images": [
           {
-            "src": "https://lh3.googleusercontent.com/d/1j4nnDKPYyQ7naWRboMd3fPS8pvrlEtDq",
+            "src": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-1-image-1b4bf564.jpg",
             "alt": {
               "zh": "PSP 標準裝正面",
               "en": "PSP Standard Pack, front"

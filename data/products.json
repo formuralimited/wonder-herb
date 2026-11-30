@@ -18,7 +18,7 @@
       "zh": "GMP 認證, 有效成份>90%",
       "en": "GMP certified, active ingredients >90%"
     },
-    "model": "bottle_PEPTIDES.glb",
+    "model": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/bottle-peptides-77155d64.glb",
     "desc": {
       "zh": "強化免疫調節，適合長期輔助療程。每批產品雙重檢測，有效成份 >90%。",
       "en": "Strengthens immune regulation, ideal for long-term adjuvant therapy. Each batch dual-tested, active ingredients >90%.",
@@ -28,7 +28,7 @@
       "ja": "免疫調整を強化、長期補助療法に最適。",
       "ru": "Укрепление иммунной регуляции, идеально для долгосрочной адъювантной терапии."
     },
-    "image": "https://lh3.googleusercontent.com/d/1j4nnDKPYyQ7naWRboMd3fPS8pvrlEtDq",
+    "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-1-image-1b4bf564.jpg",
     "link": "產品_雲芝糖肽精華_B.html"
   },
   {
@@ -50,7 +50,7 @@
       "zh": "GMP 認證, 便攜試用",
       "en": "GMP certified, portable trial size"
     },
-    "model": "bottle_PEPTIDES.glb",
+    "model": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/bottle-peptides-77155d64.glb",
     "desc": {
       "zh": "多醣肽含量達國家標準1.8倍以上，提升免疫細胞活性，化療放療期間減輕副作用。",
       "en": "Polysaccharide-peptide content >1.8x national standard, enhances immune cell activity, reduces side effects during chemo/radiotherapy.",
@@ -60,7 +60,7 @@
       "ja": "多糖体ペプチド含有量が国家基準の1.8倍以上、免疫細胞活性を向上。",
       "ru": "Содержание полисахарид-пептида >1,8× национальный стандарт, улучшает активность иммунных клеток."
     },
-    "image": "https://lh3.googleusercontent.com/d/1IXyoFL7qF2rpB5C-o6C3c1RVRBqoUMMk",
+    "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-3-image-0d41b21d.jpg",
     "link": "產品_雲芝糖肽精華_A.html"
   },
   {
@@ -82,7 +82,7 @@
       "zh": "專利配方, 大學證實功效倍增",
       "en": "Patented formula, university-confirmed doubled efficacy"
     },
-    "model": "bottle_YUNZHI.glb",
+    "model": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/bottle-yunzhi-8a589a02.glb",
     "desc": {
       "zh": "大學研究證實：PSP + T3 複合配方使功效倍增，適合需要更強免疫調節的患者。",
       "en": "University-proven synergistic formula doubles efficacy, ideal for patients needing stronger immune modulation.",
@@ -92,7 +92,7 @@
       "ja": "大学実証の相乗効果処方が効果を倍増。",
       "ru": "Университетская синергетическая формула удваивает эффективность."
     },
-    "image": "https://lh3.googleusercontent.com/d/1NNv7Wxa-i8YbBEgfV7qVz5AgKpsog8Kb",
+    "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-2-image-fb1e5451.jpg",
     "link": "產品_T3.html"
   },
   {
@@ -114,7 +114,7 @@
       "zh": "高濃縮, 雙重協同",
       "en": "Highly concentrated, dual synergy"
     },
-    "model": "bottle_PT3.glb",
+    "model": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/bottle-pt3-f17baa11.glb",
     "desc": {
       "zh": "專業級配方，只在指定中西醫診所出售。請諮詢您的醫生。",
       "en": "Professional-grade formula available only at selected TCM & Western medicine clinics. Please consult your doctor.",
@@ -124,7 +124,7 @@
       "ja": "プロフェッショナル処方は選定されたクリニックのみ。",
       "ru": "Профессиональная формула доступна только в выбранных клиниках."
     },
-    "image": "https://lh3.googleusercontent.com/d/1zKGlugAcxcelvZXRiYFjOR5ZVdrUQOPG",
+    "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-0-4-poster-bb9575f2.jpg",
     "link": "產品_PT3.html",
     "ribbon": {
       "zh": "只在指定中西醫診所出售",
@@ -164,7 +164,7 @@
       "zh": "天然草本, 護肝排毒",
       "en": "Natural herbs, liver support and detox"
     },
-    "model": "bottle_HEP.glb",
+    "model": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/bottle-hep-5f63254d.glb",
     "desc": {
       "zh": "天然草本護肝配方，強化肝臟代謝，針對乙肝及肝功能受損人士。",
       "en": "Natural herbal liver-support formula, enhances liver metabolism, targets hepatitis B and liver dysfunction.",
@@ -174,7 +174,7 @@
       "ja": "ナチュラル肝サポート処方は。",
       "ru": "Натуральная травяная формула для поддержки печени."
     },
-    "image": "https://lh3.googleusercontent.com/d/1JshjDnhbCCCsQNUZOD3XnPz6Haw9Q_eE",
+    "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-4-image-33a6f1df.jpg",
     "link": "產品_乙肝清.html"
   },
   {
@@ -206,7 +206,7 @@
       "ja": "オーストリア開発の脳細胞修復 формула。",
       "ru": "Австрийская формула для восстановления клеток мозга."
     },
-    "image": "https://lh3.googleusercontent.com/d/1DqnWVDZa45TvoRKRguh-IT4i_sfYbQhn",
+    "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-5-image-98139cfe.jpg",
     "link": "產品_憶活素.html"
   }
 ]

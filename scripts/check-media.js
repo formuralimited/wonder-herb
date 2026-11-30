@@ -84,10 +84,34 @@ const MEDIA_HINT = /(googleusercontent|wixstatic|drive\.google\.com\/(thumbnail|
 const looksLikeMedia = v => typeof v === 'string' && /^https?:\/\//.test(v) &&
   (MEDIA_EXT.test(v) || MEDIA_HINT.test(v));
 
+/* data/site.json's own `media.base` is the PREFIX every other URL is built
+   FROM, not a reference TO an asset. It names a bare key ("media/"), so probing
+   it fetches a directory that cannot exist and answers 404 - which meant that
+   from the moment Phase 10 set a base, this gate could NEVER go green however
+   correct the bucket was, and whoever hit it would have debugged a working
+   bucket for hours. Found 21 Nov 2026, the day the base was first set.
+
+   SCOPED TO THAT ONE KEY, deliberately. Suppressing site.json wholesale would
+   hide SIX real references - the seven language-switcher flag icons live in
+   site.json.chrome.flags, and they are assets like any other. Suppressing by
+   URL would be worse still: it would also excuse the same URL appearing as a
+   real reference somewhere else, which is a bug we WANT to see. The controls
+   below assert all three boundaries. */
+const BASE_POINTER = { file: 'data/site.json', at: '.media.base' };
+const isBasePointer = (file, at) => file === BASE_POINTER.file && at === BASE_POINTER.at;
+/* The same rule expressed as the `where` string the walk builds, for the
+   call sites that only have the joined form. Derived from the one constant
+   above rather than written out, because 'data/site.json.media.base' cannot
+   be split back into file and key by its dots - the filename contains one. */
+const BASE_POINTER_WHERE = BASE_POINTER.file + BASE_POINTER.at;
+
 function references() {
   const out = [];
   const walk = (o, where, at) => {
-    if (typeof o === 'string') { if (looksLikeMedia(o)) out.push({ url: o, where: where + at }); return; }
+    if (typeof o === 'string') {
+      if (looksLikeMedia(o) && !isBasePointer(where, at)) out.push({ url: o, where: where + at });
+      return;
+    }
     if (Array.isArray(o)) return o.forEach((v, i) => walk(v, where, at + '[' + i + ']'));
     if (o && typeof o === 'object') Object.entries(o).forEach(([k, v]) => walk(v, where, at + '.' + k));
   };
@@ -230,6 +254,33 @@ function controls() {
         hashOk('https://x/thing-' + sha8 + '.jpg', body), sha8);
   check('an empty body WOULD fail it, so a 200 with no content cannot pass',
         !hashOk('https://x/thing-' + sha8 + '.jpg', Buffer.alloc(0)), 'rejected');
+
+  /* The base-pointer exclusion. Three boundaries, because a blunter fix would
+     have passed the first of these and quietly broken the other two. */
+  check("data/site.json's own media.base is NOT swept as a reference",
+        isBasePointer('data/site.json', '.media.base'),
+        'the prefix URLs are built FROM - it names a bare key, 404s, and would fail this gate forever');
+  check('every OTHER key in site.json IS still swept',
+        !isBasePointer('data/site.json', '.chrome.flags.de') &&
+        !isBasePointer('data/site.json', '.chrome.logo'),
+        'the language-switcher flag icons live in site.json - suppressing the file would hide six real assets');
+  check('the exclusion is by KEY PATH, not by URL, so the same URL elsewhere still fails',
+        !isBasePointer('data/pages/index.json', '.media.base') &&
+        !isBasePointer('data/homepage.json', '.media.base'),
+        'media.base appearing as a real reference in another file is a bug we want to see');
+
+  /* AGAINST THE REAL data/site.json, not a synthetic path: the two assertions
+     above are about the predicate, and would both still pass if the key path
+     ever stopped matching what the walk actually builds. This one fails if it
+     does, and fails if the exclusion ever swallows the flag icons beside it. */
+  const swept = references();
+  const sweptBase = swept.some(r => r.where === BASE_POINTER_WHERE);
+  const sweptFlags = swept.filter(r => /^data\/site\.json\.chrome\.flags\./.test(r.where)).length;
+  check('the real sweep drops media.base and KEEPS the flag icons next to it',
+        !sweptBase && sweptFlags >= 6,
+        (sweptBase ? 'media.base IS STILL BEING SWEPT' : 'media.base out') +
+        ', ' + sweptFlags + ' flag icon(s) swept from the same file' +
+        (sweptFlags < 6 ? ' - THE EXCLUSION IS SWALLOWING REAL ASSETS' : ''));
 
   check('the scanner sees a Drive DOCUMENT link, which has no extension and no media word',
         looksLikeMedia('https://drive.google.com/file/d/1AbC/view?usp=sharing'),

@@ -519,12 +519,29 @@ async function upload() {
   })), null, 2) + '\n');
 
   console.log('\n  ' + done.length + ' asset(s) uploaded, data/media-manifest.json written.');
+  /* THE ORDER MATTERS, AND AN EARLIER VERSION OF THIS LIST HAD IT WRONG.
+     It said: set base -> check:media -> repoint. check:media CANNOT be green in
+     that order. It is the POST-REPOINT gate: it walks every media reference in
+     data/ and requires each one to answer 200 from the bucket, so while those
+     references still name Drive and Wix it fails every one of them BY DESIGN.
+     Running it here and reading the red as a broken bucket is a trap, and it is
+     a trap that cost an afternoon on 21 Nov 2026. The bucket is already proven
+     by the 48 PUTs above; what is unproven at this point is the DATA. */
   console.log('\n  Next, and in this order:');
   console.log('    1. set media.base in data/site.json to ' +
               c.endpoint.replace(/\/+$/, '') + '/' + c.prefix);
-  console.log('    2. npm run check:media        <- the owner’s HARD GATE');
-  console.log('    3. P10-T5: repoint the references IN MONGODB, export, render, re-diff');
-  console.log('\n  Nothing leaves the repo (P10-T6) until step 2 is green.\n');
+  console.log('    2. declare ' + new URL(c.endpoint).hostname + ' in');
+  console.log('       data/site.json media.hosts. test:media fails an undeclared host,');
+  console.log('       and this one is about to carry every asset on the site.');
+  console.log('    3. P10-T5: repoint the references IN MONGODB - the database is the');
+  console.log('       source of truth, and an edit to data/ is reverted by the next');
+  console.log('       export (finding 41). Then export, render, and re-diff every');
+  console.log('       page at 1280 and 390, scripts ON and OFF.');
+  console.log('    4. npm run check:media        <- the owner\u2019s HARD GATE');
+  console.log('\n  THE GATE GOES AFTER THE REPOINT, NOT BEFORE IT. It checks the');
+  console.log('  REFERENCES, not the bucket: run it at step 1 and all of them fail,');
+  console.log('  because they still point at Drive and Wix. That is not a bucket fault.');
+  console.log('\n  Nothing leaves the repo (P10-T6) until step 4 is green.\n');
 }
 
 /* --------------------------------------------------------------------- main */

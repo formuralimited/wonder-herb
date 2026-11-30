@@ -21,7 +21,7 @@
       "en": "Wonder Herb Hep BQ capsules: a wholly herbal formula without the side effects of Western medicines. Helps inhibit the HBV virus, eases liver-cell inflammation and fibrosis, and lowers the risk of cirrhosis."
     },
     "ogType": "product",
-    "image": "https://lh3.googleusercontent.com/d/1JshjDnhbCCCsQNUZOD3XnPz6Haw9Q_eE",
+    "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-4-image-33a6f1df.jpg",
     "breadcrumb": [
       {
         "name": {
@@ -49,7 +49,7 @@
       {
         "@type": "Product",
         "name": "Hep BQ capsules",
-        "image": "https://lh3.googleusercontent.com/d/1JshjDnhbCCCsQNUZOD3XnPz6Haw9Q_eE",
+        "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-4-image-33a6f1df.jpg",
         "description": "康草堂乙肝清，全草本配方，無西藥副作用。有助抑制HBV病毒、減輕肝細胞炎症及肝纖維化，減低肝硬化風險。",
         "sku": "WH-YGQ-300",
         "brand": {
@@ -121,7 +121,7 @@
       "fields": {
         "images": [
           {
-            "src": "https://lh3.googleusercontent.com/d/1JshjDnhbCCCsQNUZOD3XnPz6Haw9Q_eE",
+            "src": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-4-image-33a6f1df.jpg",
             "alt": {
               "zh": "乙肝清 正面",
               "en": "Hep BQ capsules, front"

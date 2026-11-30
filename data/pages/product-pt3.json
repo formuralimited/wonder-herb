@@ -21,7 +21,7 @@
       "en": "PT3 was developed by Queensland University of Technology and the University of Hong Kong. Combining Yunzhi PSP with T3, it effectively inhibits cancer tumour growth and accelerates apoptosis, several times more effective than taking PSP alone."
     },
     "ogType": "product",
-    "image": "https://lh3.googleusercontent.com/d/1zKGlugAcxcelvZXRiYFjOR5ZVdrUQOPG",
+    "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-0-4-poster-bb9575f2.jpg",
     "breadcrumb": [
       {
         "name": {
@@ -50,7 +50,7 @@
         "@type": "Product",
         "name": "PT3 (雲芝糖肽PSP結合T3)",
         "description": "PT3由澳洲昆士蘭科技大學及香港大學研發，雲芝糖肽PSP結合T3，有效抑制頑疾腫瘤增長、加速凋謝，比單獨服用PSP高出數倍功效。",
-        "image": "https://lh3.googleusercontent.com/d/1zKGlugAcxcelvZXRiYFjOR5ZVdrUQOPG",
+        "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-0-4-poster-bb9575f2.jpg",
         "sku": "WH-PT3-300",
         "brand": {
           "@type": "Brand",
@@ -121,7 +121,7 @@
       "fields": {
         "images": [
           {
-            "src": "https://lh3.googleusercontent.com/d/1zKGlugAcxcelvZXRiYFjOR5ZVdrUQOPG",
+            "src": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-0-4-poster-bb9575f2.jpg",
             "alt": {
               "zh": "PT3 縮略圖",
               "en": "PT3 thumbnail"

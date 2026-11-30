@@ -36,14 +36,31 @@
  *   the external sheets. Extracting one shared sheet is a real task and it is
  *   not this one - see the note in render.js.
  */
+const fs = require('fs');
+const path = require('path');
 const { resolveField, PRIMARY } = require('./i18n');
+
+/* data/site.json, read once. The two media URLs below used to be literals in
+   this file, and that is exactly how they survived Phase 10's repoint: the
+   repoint sweeps data/, and a URL written in code is invisible to it. All 89
+   data references moved to the bucket while the Organization node's logo and
+   every page's og:image fallback still pointed at Google Drive - which dies
+   with the client's account. An externally hosted asset is a TREE FIELD, never
+   markup (project decision), so they are read from data here. */
+const SITE_DATA = JSON.parse(
+  fs.readFileSync(path.join(__dirname, '..', 'data', 'site.json'), 'utf8').replace(/^﻿/, '')
+);
 
 /* Site-wide facts, taken from the JSON-LD Organization node on the live pages. */
 const SITE = {
   origin: 'https://www.wonder-herb.com',
   name: '康草堂 Wonder Herb',
-  logo: 'https://lh3.googleusercontent.com/d/1mQafHatzw_gwbV_J9Y5AmwIAUS9r8SEi',
-  image: 'https://lh3.googleusercontent.com/d/1j4nnDKPYyQ7naWRboMd3fPS8pvrlEtDq',
+  /* from data/site.json, NOT literals - see the note above. No `||` fallback to
+     a hardcoded URL on purpose: a silent fallback to a dead Drive link is the
+     failure this change exists to remove, so a missing value must break the
+     render loudly instead. */
+  logo: SITE_DATA.chrome.logo,
+  image: SITE_DATA.seo.defaultImage,
   telephone: '+85293318571',
   contactType: 'customer service',
   availableLanguage: ['Chinese', 'English', 'German'],

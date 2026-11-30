@@ -116,9 +116,13 @@ jobs:
               cp "$lang"/*.html "_site/$lang/"
             fi
           done
-
-          # the 3D models, until Phase 10 moves them to R2 and this line goes
-          if compgen -G "./*.glb" > /dev/null; then cp ./*.glb _site/; fi
+          # NO .glb. Phase 10 (P10-T6) moved the four models to Alibaba OSS and
+          # untracked them: 72 MB that redeployed on every push, for files that
+          # never change. They are referenced from the page trees as absolute OSS
+          # URLs, so the site fetches them from the bucket. If a .glb ever
+          # reappears at the repo root it must NOT ship - the forbidden list below
+          # does not cover a bare file, so this line is deliberately gone rather
+          # than left as a no-op that would silently start shipping again.
 
           # published CSS and behaviour
           cp -r assets _site/

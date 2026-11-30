@@ -20,7 +20,7 @@
       "en": "The Wonder Herb product brochure, with detailed information on Yunzhi PSP Essence and related health information."
     },
     "ogType": "website",
-    "image": "https://static.wixstatic.com/media/b3683f_b8275f690b4e42c797853a481b0296f7~mv2.jpg/v1/fill/w_800,h_620,al_c,q_85,usm_0.66_1.00_0.01,enc_avif,quality_auto/Wonder%20herb%20leaflet%20%20(%20new%20update)-1.jpg",
+    "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/brochure-image-2ac3b3ee.avif",
     "breadcrumb": [
       {
         "name": {
@@ -143,8 +143,8 @@
               "zh": "小冊子 · 封面及產品介紹",
               "en": "Brochure · Cover & Product Introduction"
             },
-            "href": "https://drive.google.com/file/d/1Y9W3q17TLJgAT_vyKBKAnEXfsFZ4O91D/view?usp=sharing",
-            "image": "https://drive.google.com/thumbnail?id=1Y9W3q17TLJgAT_vyKBKAnEXfsFZ4O91D&sz=w1000",
+            "href": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/brochure-1-0-href-cffee251.pdf",
+            "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/brochure-1-0-image-b2f8c8d0.png",
             "imageAlt": {
               "zh": "Wonder Herb 小冊子第1頁，封面及產品介紹",
               "en": "Wonder Herb brochure page 1: cover and product introduction"
@@ -159,8 +159,8 @@
               "zh": "小冊子 · 科研及成份說明",
               "en": "Brochure · Research & Ingredients"
             },
-            "href": "https://drive.google.com/file/d/1mgLPFYbJ9F7BW7DAoQ_2EIm6W_JxSN0b/view?usp=sharing",
-            "image": "https://drive.google.com/thumbnail?id=1mgLPFYbJ9F7BW7DAoQ_2EIm6W_JxSN0b&sz=w1000",
+            "href": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/brochure-1-1-href-74710e33.pdf",
+            "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/brochure-1-1-image-97b3e7ff.png",
             "imageAlt": {
               "zh": "Wonder Herb 小冊子第2頁，科研及成份說明",
               "en": "Wonder Herb brochure page 2: research and ingredient information"

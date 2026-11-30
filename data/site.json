@@ -1,19 +1,24 @@
 {
   "chrome": {
-    "logo": "https://lh3.googleusercontent.com/d/1mQafHatzw_gwbV_J9Y5AmwIAUS9r8SEi",
+    "logo": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/articles-image-67fa1afe.png",
     "flags": {
-      "zh": "https://flagcdn.com/w20/hk.png",
-      "en": "https://flagcdn.com/w20/gb.png",
-      "de": "https://flagcdn.com/w20/de.png",
-      "es": "https://flagcdn.com/w20/es.png",
-      "fr": "https://flagcdn.com/w20/fr.png",
-      "ja": "https://flagcdn.com/w20/jp.png",
-      "ru": "https://flagcdn.com/w20/ru.png"
+      "zh": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/site-flags-zh-854ccc93.png",
+      "en": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/site-flags-en-4ea005d7.png",
+      "de": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/site-flags-de-1c257c9d.png",
+      "es": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/site-flags-es-5441d625.png",
+      "fr": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/site-flags-fr-fa350026.png",
+      "ja": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/site-flags-ja-92a50fe0.png",
+      "ru": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/site-flags-ru-d47fd9cb.png"
     }
   },
+  "seo": {
+    "defaultImage": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-1-image-1b4bf564.jpg",
+    "_why": "The site-wide og:image fallback, used by renderer/head.js when a page tree sets no seo.image, and the Organization node's logo lives at chrome.logo. BOTH WERE HARDCODED IN renderer/head.js UNTIL 21 Nov 2026, which is how they survived the Phase 10 repoint: the sweep reads data/, and a URL in code is invisible to it. The homepage JSON-LD and every page's og:image still pointed at Google Drive after all 89 data references had moved. They are data now because an externally hosted asset is a TREE FIELD, never markup - so Phase 18's custom domain is a data edit and a re-render, and the Wix/Drive hosts dying at cutover cannot take the social preview with them."
+  },
   "media": {
-    "base": "",
+    "base": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/",
     "hosts": {
+      "wonderherb.oss-cn-hongkong.aliyuncs.com": "THE BUCKET WE OWN - Alibaba Cloud OSS, bucket wonderherb, region cn-hongkong (Phase 10). Every asset below moves here, content-addressed as <name>-<sha8>.<ext> and served `immutable` for a year, which is what makes that cache safe and what lets check:media verify a URL against its own bytes. Hong Kong needs no ICP filing for the custom domain Phase 18 may put in front of it - a data edit to media.base and a re-render, not a migration. NOT in retiredHosts: this is the destination, not a host we are leaving.",
       "lh3.googleusercontent.com": "Google Drive product photos, hotlinked and rate-limited (finding 2) - Phase 10 moves them",
       "drive.google.com": "brochure and lab-report scans and documents on the client's Drive (finding 2) - Phase 10 moves them",
       "static.wixstatic.com": "images still on the client's Wix CDN, which dies at cutover (finding 1) - Phase 10 moves them",
@@ -35,6 +40,7 @@
       "www.wonder-herb.com",
       "flagcdn.com"
     ],
+    "corsNote": "The BUCKET allows GET and HEAD from * (Alibaba OSS, bucket wonderherb, oss-cn-hongkong). That is a DELIBERATE CHOICE, not drift from the list below: these are public static assets served with no credentials and no cookies, so a wildcard grants a third-party origin nothing it could not get by fetching the URL itself, and a specific list would be one more place to edit at Phase 18 when the custom domain lands. `corsOrigins` below is NOT a claim about the bucket config - it is the list of Origins check:media PROBES with, i.e. the origins we require to work. A wildcard satisfies them; narrowing the bucket later would still be checked by the same list.",
     "corsOrigins": [
       "https://www.wonder-herb.com",
       "https://formuralimited.github.io"

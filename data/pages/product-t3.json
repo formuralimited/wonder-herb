@@ -21,7 +21,7 @@
       "en": "Wonder Herb T3 Tocotrienols. Clinical research at Queensland University of Technology confirms anti-cancer action and the inhibition of cancer stem cells. 60x absorption, cardiovascular support."
     },
     "ogType": "product",
-    "image": "https://lh3.googleusercontent.com/d/1NNv7Wxa-i8YbBEgfV7qVz5AgKpsog8Kb",
+    "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-2-image-fb1e5451.jpg",
     "breadcrumb": [
       {
         "name": {
@@ -49,7 +49,7 @@
       {
         "@type": "Product",
         "name": "T3 三烯生育醇 (Tocotrienols)",
-        "image": "https://lh3.googleusercontent.com/d/1NNv7Wxa-i8YbBEgfV7qVz5AgKpsog8Kb",
+        "image": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-2-image-fb1e5451.jpg",
         "description": "康草堂 T3 三烯生育醇，澳洲昆士蘭科技大學臨床研究證實，具有抗頑疾及抑制頑疾幹細胞的作用。",
         "sku": "WH-T3-120",
         "brand": {
@@ -121,7 +121,7 @@
       "fields": {
         "images": [
           {
-            "src": "https://lh3.googleusercontent.com/d/1NNv7Wxa-i8YbBEgfV7qVz5AgKpsog8Kb",
+            "src": "https://wonderherb.oss-cn-hongkong.aliyuncs.com/media/index-2-image-fb1e5451.jpg",
             "alt": {
               "zh": "T3 产品正面",
               "en": "T3 product, front"

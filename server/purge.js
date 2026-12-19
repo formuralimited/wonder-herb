@@ -6,7 +6,10 @@
  * changes nothing until the cached copy is thrown away.
  *
  * SO THE CACHE IS TAGGED, NOT TIMED. Every page goes out with
- * `Cache-Tag: page-<slug>, site`, and a save purges the tags it affected:
+ * `Vercel-Cache-Tag: page-<slug>, site` - that exact header name, which is the
+ * only one Vercel reads; plain `Cache-Tag` is another CDN's spelling and is
+ * ignored, so a purge against it succeeds having done nothing - and a save
+ * purges the tags it affected:
  *
  *     a page tree saved   ->  page-<slug>      (that page only)
  *     products / cases /

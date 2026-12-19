@@ -2921,3 +2921,58 @@ longer stamps anything.
 > It is gated: `scripts/test-data.js`, `no bookkeeping or identity field`. Note what the gate does
 > NOT do — it checks the exported FILES, not the scripts, so a field written to a collection whose
 > export happens to strip it will pass silently. The rule covers what the gate cannot see.
+
+---
+
+## Finding 52 — the cache tag rode on a header Vercel does not read, so every purge did nothing
+
+**Severity: CRITICAL for the publishing model. Found 19 Dec 2026, in production, minutes after it
+went live. FIXED the same day.**
+
+On-demand rendering keeps a page at the CDN for a year (`s-maxage=31536000`) and clears it by tag
+when something is saved. That exchange — a long cache plus a targeted purge — is the entire reason
+the site can be both instant to publish and fast to serve. Get the purge wrong and you have only
+the long cache.
+
+`server/index.js` sent the tag as **`Cache-Tag`**. That is the Fastly and Cloudflare spelling.
+Vercel reads **`Vercel-Cache-Tag`** and nothing else, so no tag was ever associated with any cached
+page, and `POST /v1/edge-cache/invalidate-by-tags` answered **200 having purged nothing**.
+
+**What a visitor would have got.** Nothing. Ever. An edit saved in the admin would land in MongoDB,
+pass the write gates, report success, purge "successfully" — and the public site would keep serving
+the copy cached at the moment of first request, for a year, with no error anywhere in the system to
+say why. The admin would have been correct and the site frozen.
+
+**Why nothing caught it.** Every signal was green and every signal was measuring something else:
+
+- `/api/health` answered 200 with live Atlas counts — the database was never the problem.
+- All fifteen pages rendered on demand and were **byte-identical** to the committed static build —
+  the renderer was never the problem.
+- `server/purge.js` returns every outcome to its caller and records it, exactly as designed. It
+  reported success because the API reported success. **The API did succeed**: it invalidated the
+  tags it was asked to, and no cached page carried them.
+
+The failure was in neither component but in the agreement between them, and nothing tested the
+agreement. It was found by asking the CDN whether the page had actually changed — `Age` kept
+climbing across a purge (174s → 179s) on an `X-Vercel-Cache: HIT` — which is a question no gate
+asked.
+
+**This is finding 35's lesson in a new place.** A rule written down and not enforced is worse than
+nothing because it is trusted when it matters. Here the rule was enforced, in `purge.js`, against
+the wrong name — and a gate that checks "a tag header is present" would have passed throughout.
+The name was the bug, so the name is what is asserted.
+
+**FIXED 19 Dec 2026.** `server/index.js` sends `Vercel-Cache-Tag`, and keeps the generic
+`Cache-Tag` alongside it — it costs nothing and is what another CDN would read.
+
+**Gated:** `scripts/test-live.js` (`npm run test:live`, in `test:all`), which boots the real server
+with `LIVE_PAGES=1`, seeds a real tree from `data/pages/`, requests the page over HTTP, and asserts
+`Vercel-Cache-Tag` **by that exact name** and names the page's own tags. Verified by effect with a
+negative control: removing the `Vercel-Cache-Tag` line — restoring the bug exactly — fails four
+checks; the suite also proves the generic name alone does not satisfy it.
+
+**The standing lesson.** A deploy that is READY, an API that is healthy and pages that render
+correctly say nothing about whether a **change** reaches a visitor. Those are different questions
+and they need different checks. This is the third failure in this phase invisible from the
+repository, after the missing deploy allow-list entries and `STATIC_BUILD_NO_OUT_DIR`, and it is
+the reason a post-deploy health check is owed: every one of them looked fine from inside the repo.

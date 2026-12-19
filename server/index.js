@@ -218,8 +218,16 @@ async function liveHandler(req, res, next) {
 
   res.set('Cache-Control', liveSite.CACHE_HEADER);
   /* What a save will purge. Without these the page is cached for a year and
-     an edit changes nothing until it expires - see server/purge.js. */
-  res.set('Cache-Tag', purge.tagsFor(tree.slug).join(', '));
+     an edit changes nothing until it expires - see server/purge.js.
+     THE HEADER NAME IS `Vercel-Cache-Tag`, NOT `Cache-Tag`. We shipped
+     `Cache-Tag` first; it is the Fastly/Cloudflare spelling, Vercel ignores it,
+     and so every tag went unregistered and every purge answered 200 having
+     done nothing. Verified by effect: with `Cache-Tag` alone, invalidating
+     `page-index` left `Age` climbing (174s -> 179s) on a HIT. Both are sent -
+     the generic name costs nothing and is what another CDN would read. */
+  const tags = purge.tagsFor(tree.slug).join(', ');
+  res.set('Vercel-Cache-Tag', tags);
+  res.set('Cache-Tag', tags);
   res.set('X-Rendered', 'on-demand');        /* so you can tell which served it */
   res.type('text/html; charset=utf-8').send(html);
 }

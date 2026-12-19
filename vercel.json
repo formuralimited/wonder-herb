@@ -51,5 +51,6 @@
       "destination": "/api/index"
     }
   ],
-  "buildCommand": "npm run sections:build"
+  "buildCommand": "npm run sections:build",
+  "outputDirectory": "public"
 }

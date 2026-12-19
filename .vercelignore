@@ -108,3 +108,7 @@
 # Node runtime detection. server/chat.js itself requires only fs and path.
 !/package.json
 !/package-lock.json
+
+# The empty directory Vercel's build step requires once a buildCommand exists.
+# See public/.gitkeep for why it is empty and must stay that way.
+!/public

@@ -1,0 +1,11 @@
+This directory is deliberately empty.
+
+Vercel's build step, once a `buildCommand` is set, insists on an output
+directory and fails the whole deploy without one ("STATIC_BUILD_NO_OUT_DIR").
+This project has no static output to put there: the build only produces
+renderer/.build/sections.cjs, which the serverless function loads, and every
+URL is served by that function through the rewrites in vercel.json.
+
+So this is the empty directory that satisfies the build. Being empty is the
+point - anything placed here would be served at the site root, ahead of the
+function, which is not what any of it expects.

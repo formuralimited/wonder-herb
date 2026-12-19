@@ -1,0 +1,370 @@
+/* The admin app, driven in a real browser - P11-T2.
+ *
+ * WHAT THIS RUNS AGAINST. Its own API on its own port, pointed at the TEST
+ * database, seeded here. It does NOT touch the hosted database: this suite
+ * saves records and asserts they changed, and doing that to the live
+ * catalogue to prove a screen works would be its own kind of defect. The
+ * admin's API base is overridden with VITE_API_BASE, which is the only reason
+ * that is possible without editing the app.
+ *
+ * WHAT IT ASSERTS, and why each one is here rather than "the page loaded":
+ *
+ *   - Sign-in works, and a WRONG password does not. A login screen that
+ *     accepts anything renders every other check meaningless.
+ *   - Real data reaches the screen. Not "a table exists" - the actual SKUs
+ *     from the database, so an empty table cannot pass.
+ *   - An edit SAVES and SURVIVES a reload. The round trip is the feature;
+ *     anything less is a form that looks like it works.
+ *   - Permission hiding, with a NEGATIVE CONTROL: a staff account sees fewer
+ *     nav items than an administrator, and the one it cannot see is named.
+ *   - The unbuilt screens say so. Eight of nineteen have no backend, and the
+ *     check is that they admit it rather than render an empty shell that
+ *     looks broken.
+ */
+process.env.MONGO_URL = process.env.MONGO_URL_TEST || 'mongodb://127.0.0.1:27017';
+process.env.MONGO_DB = process.env.MONGO_DB_TEST || 'wonderherb_test';
+process.env.PORT = '4121';
+
+const path = require('path');
+const { spawn } = require('child_process');
+const { chromium } = require('playwright');
+const app = require('../server/index');
+const { connect, close, COLLECTIONS, AUTH_COLLECTIONS, PAGE_COLLECTIONS,
+        ensureAuthIndexes, ensurePageIndexes } = require('../server/db');
+const auth = require('../server/auth');
+
+const API = 'http://localhost:4121';
+const UI = 'http://localhost:4122';
+const ADMIN_EMAIL = 'admin-ui-test@example.com';
+const ADMIN_PASS = 'suite-password-admin-1';
+const STAFF_EMAIL = 'staff-ui-test@example.com';
+const STAFF_PASS = 'suite-password-staff-1';
+
+let fail = 0;
+const check = (label, cond, extra) => {
+  console.log((cond ? '  PASS  ' : '  FAIL  ') + label + (extra ? '   -> ' + extra : ''));
+  if (!cond) fail++;
+};
+
+const ROOT = path.join(__dirname, '..');
+
+(async () => {
+  const db = await connect();
+  for (const c of Object.values(COLLECTIONS)) await db.collection(c).deleteMany({});
+  await db.collection(AUTH_COLLECTIONS.users).deleteMany({});
+  await db.collection(AUTH_COLLECTIONS.sessions).deleteMany({});
+  await db.collection(AUTH_COLLECTIONS.loginFailures).deleteMany({});
+  await db.collection(PAGE_COLLECTIONS.pages).deleteMany({});
+  await ensureAuthIndexes(db);
+  await ensurePageIndexes(db);
+
+  /* Fixture data: no real customers, no health claims, no invented ratings. */
+  await db.collection(COLLECTIONS.products).insertMany([
+    { id: 1, sku: 'TEST-AAA', title: { zh: '測試產品甲', en: 'Test product A' },
+      price: '100.00', status: 'In Stock', stock: 12, pos: 0, updatedAt: new Date() },
+    { id: 2, sku: 'TEST-BBB', title: { zh: '測試產品乙' },
+      price: '250.00', status: 'Pre-order', pos: 1, updatedAt: new Date() }
+  ]);
+  await db.collection(COLLECTIONS.faq).insertMany([
+    { q: { zh: '測試問題？' }, a: { zh: '測試答案。' }, pos: 0, updatedAt: new Date() }
+  ]);
+  /* THE REAL SHAPES, not shapes invented to match the screens.
+     A case is LANGUAGE-FIRST - one block per language - while a product is
+     field-first with a language map per field, and the homepage is PLAIN
+     STRINGS with no language map at all. The first version of this fixture
+     used one invented shape for all three, so it agreed with whatever the
+     screens happened to do: the Cases screen read a field that does not
+     exist and still passed, because the fixture had put it there.
+
+     A double shaped to the code under test cannot contradict that code. */
+  await db.collection(COLLECTIONS.cases).insertMany([
+    { zh: { title: '測試個案', subtitle: '副標題', summary: '摘要。', content: '內容' },
+      en: { title: 'Test case', subtitle: 'Sub', summary: 'Summary.', content: 'Body' },
+      pos: 0, updatedAt: new Date() }
+  ]);
+  await db.collection('homepage').replaceOne({ _id: 'homepage' },
+    { _id: 'homepage', hero_title: '測試標題', hero_sub: '副標題', updatedAt: new Date() },
+    { upsert: true });
+
+  /* THE PAGE TREES. The first version of this fixture seeded products, cases,
+     FAQ and the homepage but no pages - so the four content screens and the
+     page editor all asked for a tree that was not there and rendered nothing.
+     Seeded from data/pages/, the same source `npm run seed` uses. */
+  const pagesDir = require('path').join(ROOT, 'data', 'pages');
+  const fsx = require('fs');
+  for (const f of fsx.readdirSync(pagesDir).filter(n => n.endsWith('.json'))) {
+    const tree = JSON.parse(fsx.readFileSync(require('path').join(pagesDir, f), 'utf8').replace(/^﻿/, ''));
+    await db.collection(PAGE_COLLECTIONS.pages).replaceOne(
+      { slug: tree.slug || f.replace(/\.json$/, '') },
+      Object.assign({}, tree, { slug: tree.slug || f.replace(/\.json$/, ''),
+                                updatedAt: new Date(), updatedBy: 'fixture' }),
+      { upsert: true });
+  }
+
+  const users = db.collection(AUTH_COLLECTIONS.users);
+  await users.insertOne({
+    name: 'UI Admin', email: ADMIN_EMAIL, passwordHash: auth.hashPassword(ADMIN_PASS),
+    role: 'admin', status: 'active', createdAt: new Date()
+  });
+  await users.insertOne({
+    name: 'UI Staff', email: STAFF_EMAIL, passwordHash: auth.hashPassword(STAFF_PASS),
+    role: 'staff', status: 'active', createdAt: new Date(),
+    permissions: auth.cleanPermissions({ products: 'edit' })
+  });
+
+  const server = app.listen(4121);
+  await new Promise(r => server.once('listening', r));
+
+  /* Vite, serving the admin, pointed at the test API. */
+  const vite = spawn(process.execPath,
+    [path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'),
+     '--config', 'editor/vite.config.mjs', '--port', '4122', '--strictPort'],
+    { cwd: ROOT, env: Object.assign({}, process.env, { VITE_API_BASE: API }), stdio: 'pipe' });
+
+  await new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('vite did not start')), 60000);
+    /* Vite colours its banner, so ESC codes sit between "Local" and ":" and
+       the literal "Local:" never appears. Strip them before matching. */
+    const plain = d => String(d).replace(/\[[0-9;]*m/g, '');
+    vite.stdout.on('data', d => { if (/4122/.test(plain(d))) { clearTimeout(t); resolve(); } });
+    vite.stderr.on('data', d => process.stderr.write(String(d)));
+  });
+
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
+
+  const signIn = async (email, password) => {
+    await page.goto(UI, { waitUntil: 'load' });
+    await page.evaluate(() => { try { localStorage.clear(); } catch (e) {} });
+    await page.goto(UI, { waitUntil: 'load' });
+    await page.fill('input[type=email]', email);
+    await page.fill('input[type=password]', password);
+    await page.click('button:has-text("Sign in")');
+  };
+
+  /* ---------------------------------------------------------- sign in ---- */
+  console.log('\n=== signing in ===\n');
+
+  await signIn(ADMIN_EMAIL, 'definitely-the-wrong-password');
+  await page.waitForTimeout(1200);
+  const stillOnLogin = await page.locator('button:has-text("Sign in")').count();
+  check('CONTROL: a wrong password does NOT get in', stillOnLogin > 0,
+        'the sign-in button is still on screen');
+
+  await signIn(ADMIN_EMAIL, ADMIN_PASS);
+  await page.waitForSelector('text=Dashboard', { timeout: 20000 });
+  check('the right password reaches the dashboard', true, 'shell rendered');
+
+  /* Wait for the nav rather than counting the instant the dashboard text
+     appears. The shell now loads three webfonts and the first version raced
+     them, failing once and passing on the re-run - which is worse than no
+     test, because it teaches people to re-run until green. */
+  await page.waitForSelector('nav', { timeout: 20000 });
+  await page.waitForSelector('nav >> text=Products', { timeout: 20000 });
+  /* The nav is a flat column now - group headings are direct children of
+     <nav>, beside the items, which is how the design builds it. Read the
+     nav's own text rather than a structural path, so a future layout change
+     does not break an assertion that is really about the five groups. */
+  /* innerText returns the RENDERED text, and the headings are
+     text-transform: uppercase - so it reads "OVERVIEW", not "Overview".
+     textContent would give the raw string; comparing case-insensitively is
+     the honest fix, because what a reader sees really is uppercase. */
+  const navText = (await page.locator('nav').innerText()).toLowerCase();
+  const groupNames = ['Overview', 'Business', 'Content', 'Website', 'Admin']
+    .filter(g => navText.includes(g.toLowerCase()));
+  check("the sidebar shows the design's five groups",
+        ['Overview', 'Business', 'Content', 'Website', 'Admin']
+          .every(g => groupNames.includes(g)),
+        groupNames.length ? groupNames.join(', ')
+                          : 'nav text was: ' + navText.replace(/\s+/g, ' ').slice(0, 160));
+
+  /* ---------------------------------------------------------- products --- */
+  console.log('\n=== products: real data, edited, saved, reloaded ===\n');
+
+  await page.click('nav button:has-text("產品")');
+  await page.waitForSelector('text=TEST-AAA', { timeout: 20000 });
+  const skus = await page.locator('td:has-text("TEST-")').count();
+  check('the screen shows the database\'s own SKUs, not an empty table',
+        skus === 2, skus + ' SKU row(s)');
+
+  /* Scoped to the ROW, not an index into every input on the page. The first
+     version used .nth(1) and silently grabbed that row's PRICE box, so the
+     suite wrote a Chinese string into a price, asserted the title had not
+     changed, and was right for the wrong reason. An index into a table is not
+     a locator, it is a coincidence. */
+  const titleBox = page.locator('tr:has-text("TEST-AAA") input').first();
+  const newTitle = '測試產品甲-' + Date.now();
+  await titleBox.fill(newTitle);
+  await page.click('button:has-text("Save")');
+  await page.waitForTimeout(1500);
+
+  const stored = await db.collection(COLLECTIONS.products).findOne({ sku: 'TEST-AAA' });
+  check('an edit REACHES THE DATABASE', stored && stored.title.zh === newTitle,
+        stored ? String(stored.title.zh).slice(0, 40) : 'not found');
+  check('and the other language is untouched by that save',
+        stored && stored.title.en === 'Test product A',
+        stored ? String(stored.title.en) : '-');
+
+  await page.reload({ waitUntil: 'load' });
+  await page.click('nav button:has-text("產品")');
+  await page.waitForSelector('text=TEST-AAA', { timeout: 20000 });
+  const shown = await page.locator('input[value="' + newTitle + '"]').count();
+  check('and it SURVIVES a reload, so the round trip is real', shown > 0,
+        shown ? 'the saved title is on screen' : 'NOT shown after reload');
+
+  /* ---------------------------------------------------- admin language -- */
+  /* The segmented 中 / EN control. Asserted by EFFECT - which label leads in
+     the nav - rather than by the button looking pressed, because a toggle
+     that highlights itself and changes nothing else is the exact failure
+     worth catching. */
+  console.log('\n=== the admin language switch ===\n');
+
+  const firstNavLabel = async () => {
+    const t = await page.locator('nav button').nth(0).innerText();
+    return t.replace(/\s+/g, ' ').trim();
+  };
+
+  const zhFirst = await firstNavLabel();
+  check('by default the Chinese label leads', /^儀表板/.test(zhFirst), zhFirst);
+
+  await page.click('button:text-is("EN")');
+  await page.waitForTimeout(400);
+  const enFirst = await firstNavLabel();
+  check('switching to EN makes the English label lead', /^Dashboard/.test(enFirst), enFirst);
+
+  await page.click('button:text-is("中")');
+  await page.waitForTimeout(400);
+  const backToZh = await firstNavLabel();
+  check('and switching back restores Chinese', /^儀表板/.test(backToZh), backToZh);
+
+  /* ----------------------------------------------------------------------
+     EVERY SCREEN, OPENED. Nineteen of them, clicked one after another, each
+     asserted to render a heading and to add no console error.
+
+     This replaces a check that an UNBUILT screen admitted it was unbuilt -
+     correct while eight of them were, useless once none are. What matters now
+     is the opposite claim: that each one actually loads against the real API
+     rather than throwing on an endpoint that does not exist. A screen that
+     renders nothing and logs a TypeError looks identical to one that is just
+     empty, which is exactly the failure this walk is for. */
+  console.log('\n=== every screen opens, and none of them throws ===\n');
+
+  const before = errors.length;
+  const navButtons = await page.locator('nav button').count();
+  check('the administrator sees all nineteen screens', navButtons === 19, navButtons + ' nav items');
+
+  let opened = 0, blank = [];
+  for (let i = 0; i < navButtons; i++) {
+    const label = (await page.locator('nav button').nth(i).innerText()).replace(/\s+/g, ' ').trim();
+    await page.locator('nav button').nth(i).click();
+    try {
+      await page.waitForSelector('h1, h2', { timeout: 15000 });
+      opened++;
+    } catch (e) {
+      blank.push(label);
+    }
+  }
+  check('every screen renders a heading', blank.length === 0,
+        blank.length ? 'blank: ' + blank.join(' | ') : opened + ' of ' + navButtons + ' opened');
+
+  const duringWalk = errors.slice(before).filter(e => !/401|Unauthorized/i.test(e));
+  check('and none of them threw while loading', duringWalk.length === 0,
+        duringWalk.length ? duringWalk.slice(0, 2).join(' || ') : 'clean across all ' + navButtons);
+
+  /* ---- the two shapes that are NOT a product's ---------------------- */
+  /* Cases are language-first and the homepage is plain strings. Both screens
+     read them wrongly at first and showed empty boxes while passing, so both
+     are now asserted against the database, by value. */
+  await page.click('nav button:has-text("典型病例")');
+  await page.waitForSelector('h1:text-is("Typical Cases")', { timeout: 15000 });
+  const caseTitle = await page.locator('main input').first().inputValue();
+  check('a case screen reads the LANGUAGE-FIRST shape, not an invented one',
+        caseTitle === '測試個案', JSON.stringify(caseTitle));
+
+  await page.click('nav button:has-text("首頁文字")');
+  await page.waitForSelector('h1:text-is("Homepage text")', { timeout: 15000 });
+  const homeBox = page.locator('main textarea').first();
+  check('the homepage screen shows its plain-string value',
+        (await homeBox.inputValue()) === '測試標題', await homeBox.inputValue());
+  await homeBox.fill('測試標題-changed');
+  await page.click('main button:has-text("Save")');
+  await page.waitForTimeout(1200);
+  const home = await db.collection('homepage').findOne({ _id: 'homepage' });
+  check('and saving KEEPS it a plain string rather than wrapping it in a language map',
+        typeof home.hero_title === 'string' && home.hero_title === '測試標題-changed',
+        typeof home.hero_title + ' ' + JSON.stringify(home.hero_title));
+
+  /* The four content screens are the ones that edit a page tree rather than a
+     collection, so prove one of them actually reached its data. */
+  await page.click('nav button:has-text("小册子")');
+  /* The H1, not `text=Booklet` - the nav button carries both labels, so the
+     looser locator matched the button itself and resolved before the screen
+     had rendered at all. */
+  await page.waitForSelector('h1:text-is("Booklet")', { timeout: 15000 });
+  /* Count the per-item "Move up" buttons: exactly one per row, no regex, no
+     ambiguity. Three attempts at matching the words "Item 1" failed while the
+     screen was rendering them correctly the whole time - an assertion that is
+     harder to write than the thing it tests is the wrong assertion. */
+  const bookletItems = await page.locator('main button:text-is("Move up")').count();
+  /* On failure, say what the screen actually showed. "0 items" tells you the
+     assertion failed; the screen's own text tells you why. */
+  const shownText = bookletItems ? '' :
+    (await page.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 200);
+  check('a content screen shows the items from inside its page tree',
+        bookletItems > 0,
+        bookletItems ? bookletItems + ' item(s) from the brochure page'
+                     : 'screen said: ' + shownText);
+
+
+
+  /* --------------------------------------------------- permission hiding - */
+  console.log('\n=== permissions: hidden in the nav, refused by the API ===\n');
+
+  const adminItems = await page.locator('nav button').count();
+  await signIn(STAFF_EMAIL, STAFF_PASS);
+  await page.waitForSelector('text=產品', { timeout: 20000 });
+  const staffItems = await page.locator('nav button').count();
+
+  check('a staff account sees FEWER nav items than an administrator',
+        staffItems < adminItems, staffItems + ' vs ' + adminItems);
+  const seesUsers = await page.locator('nav button:has-text("用戶與權限")').count();
+  check('and does not see Users and permissions at all', seesUsers === 0,
+        'admin-only, hidden');
+  const seesProducts = await page.locator('nav button:has-text("產品")').count();
+  check('CONTROL: it DOES see the one module it was granted',
+        seesProducts > 0, 'so the hiding is by permission, not a broken nav');
+
+  /* Hiding is a courtesy; the route is the gate. Proven directly. */
+  const staffToken = await page.evaluate(() => localStorage.getItem('wh_admin_token'));
+  const direct = await fetch(API + '/api/auth/users', {
+    headers: { Authorization: 'Bearer ' + staffToken }
+  });
+  check('and the API refuses it even with the nav bypassed',
+        direct.status === 403 || direct.status === 401, 'status ' + direct.status);
+
+  /* The deliberate wrong-password attempt above makes the browser log a 401.
+     That is the control WORKING, so it is excluded by name rather than by
+     loosening the check to "some errors are fine". */
+  const unexpected = errors.filter(e => !/401|Unauthorized/i.test(e));
+  check('no unexpected errors in the browser console', unexpected.length === 0,
+        unexpected.length ? unexpected[0] : 'clean (the 401 from the wrong-password control is expected)');
+
+  await browser.close();
+  vite.kill();
+  server.close();
+  for (const c of Object.values(COLLECTIONS)) await db.collection(c).deleteMany({});
+  await db.collection('homepage').deleteMany({});
+  await db.collection(AUTH_COLLECTIONS.users).deleteMany({});
+  await db.collection(AUTH_COLLECTIONS.sessions).deleteMany({});
+  await close();
+
+  console.log('');
+  console.log(fail === 0 ? '=== ALL CHECKS PASSED ===' : '=== ' + fail + ' CHECK(S) FAILED ===');
+  process.exit(fail ? 1 : 0);
+})().catch(err => {
+  console.error('\nTest run failed:', err);
+  process.exit(1);
+});

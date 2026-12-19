@@ -22,10 +22,7 @@ const csvCell = v => {
   return /["\r\n,]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 };
 
-function stripId(doc) {
-  const { _id, pos, ...rest } = doc;
-  return rest;
-}
+/* stripId, forSite and the projections all live in server/projections.js. */
 
 async function readList(db, name) {
   const rows = await db.collection(COLLECTIONS[name]).find({}).sort({ pos: 1 }).toArray();
@@ -131,31 +128,12 @@ function writePages(trees) {
    readable. See docs/FINDINGS.md finding 17.
 
    Applied to every content list, not just products. */
-function forSite(doc) {
-  const { updatedAt, ...rest } = doc;
-  return rest;
-}
-
-/* Page trees get the same strip PLUS `updatedBy`, which the PUT /api/pages
-   route stamps with the editor's email address. data/ deploys to a public URL
-   and this repo is public, so that is staff PII in a public file - the same
-   class as docs/FINDINGS.md finding 16, on a path the P7-T1a fix never covered
-   because page trees did not exist yet. Found at P9-T1, where the committed
-   data/pages/products.json carried the super-admin's address. The database
-   keeps both fields; only the published projection drops them. `_id` goes too:
-   it is MongoDB's, not the page's. */
-function pageForSite(tree) {
-  const { _id, updatedBy, ...rest } = forSite(tree);
-  return rest;
-}
-
-/* The site reads products.json without stock fields; stock is the CSV's job.
-   Keeping them apart means a stock change touches one small file, not the
-   whole catalogue. */
-function productForSite(product) {
-  const { stock, reorder, stockUpdated, ...rest } = forSite(product);
-  return rest;
-}
+/* The three published-document projections now live in server/projections.js,
+   because there are TWO publishers: this script, and the on-demand render
+   function that returns HTML to a stranger. A second copy of a rule that
+   strips an email address out of public output does not stay in step with the
+   first - it drifts, and you find out when the address is on a page. */
+const { stripId, forSite, pageForSite, productForSite } = require('../server/projections');
 
 (async () => {
   console.log('Exporting MongoDB to data/ ...\n');

@@ -99,3 +99,51 @@ export async function loadContent() {
    browser and still be honest. */
 export const preview = (slug, tree, lang) =>
   call('/api/preview', 'POST', { slug, tree, lang });
+
+/* ------------------------------------------------------------------ P11-T2
+   What the admin screens need beyond page trees. Every one of these is an
+   EXISTING route - the connection map in BUILD_TASKS listed the gaps and they
+   were closed in the backend first, so nothing here invents an endpoint. */
+
+/* Who am I, and what may I touch. The shell hides nav by this, and the API
+   refuses by it independently - hiding is a courtesy, the route is the gate. */
+export const me = () => call('/api/auth/me');
+
+/* Content lists. One generic route over the collection registry, which is why
+   adding a content module later costs no new endpoint. */
+export const listOf  = type => call('/api/cms?type=' + encodeURIComponent(type));
+export const saveList = (type, items) =>
+  call('/api/cms?type=' + encodeURIComponent(type), 'POST', items);
+
+export const health   = () => call('/api/health');
+export const activity = (limit) => call('/api/activity' + (limit ? '?limit=' + limit : ''));
+
+/* Publish. The button does not publish - it asks GitHub Actions to, because
+   this API runs on a read-only filesystem and must never hold push
+   credentials. See server/publish.js. */
+export const publishState = () => call('/api/publish/state');
+export const publishNow   = () => call('/api/publish', 'POST', {});
+
+/* Stock moves one SKU at a time, atomically, so two people adjusting the same
+   product cannot overwrite each other the way a whole-list save would. */
+export const adjustStock = (sku, body) =>
+  call('/api/stock/' + encodeURIComponent(sku) + '/adjust', 'POST', body);
+
+export const customers = () => call('/api/sales/customers');
+export const invoices  = () => call('/api/sales/invoices');
+
+export const users = () => call('/api/auth/users');
+
+/* Signing out removes the session server-side, so a copied token is worthless.
+   Always succeeds from the caller's point of view - signing out twice is not
+   an error worth showing anyone. */
+export const logout = () => call('/api/auth/logout', 'POST', {}).catch(() => ({}));
+
+/* The remaining screens (media, translations, publish history, enquiries,
+   settings). Read-only or additive - see server/admin.js. */
+export const media         = () => call('/api/media');
+export const translations  = lang => call('/api/translations?lang=' + encodeURIComponent(lang || 'en'));
+export const publishHistory = () => call('/api/publish/history');
+export const enquiries     = () => call('/api/enquiries');
+export const settings      = () => call('/api/settings');
+export const saveSettings  = patch => call('/api/settings', 'PUT', patch);

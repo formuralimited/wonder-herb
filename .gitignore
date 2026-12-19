@@ -59,3 +59,8 @@ media/.staging/
 # Recoverable from history: git show b7f9f96:bottle_HEP.glb > bottle_HEP.glb
 *.glb
 *.gltf
+
+# The admin app's production bundle. Built by `npm run editor:build`, and
+# rebuilt from source every time - a committed build is a second copy of the
+# app that nobody edits and everybody trusts.
+editor/dist/

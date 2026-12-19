@@ -321,6 +321,88 @@ const post = (p, body) => fetch(BASE + p, {
 
   await pagesCol.deleteMany({ slug: 'concurrency-probe' });
 
+
+  /* ------------------------------------------------------------------------
+     P12-T5 - Publish is gated on the PERMISSION, not on being signed in.
+
+     The negative control here is a real staff account that may edit products:
+     signed in, legitimate, trusted with content - and still refused. Without
+     it, "the admin can publish" would pass against a route that let anyone
+     with a session push the site live, which is the thing the permission
+     exists to prevent. */
+  console.log('\n=== publish: who may, who may not ===\n');
+
+  const asStaff = (path, method, body, tok) => fetch(BASE + path, {
+    method: method || 'GET',
+    headers: Object.assign({ 'Content-Type': 'application/json' },
+                           tok ? { Authorization: 'Bearer ' + tok } : {}),
+    body: body === undefined ? undefined : JSON.stringify(body)
+  }).then(async r => ({ status: r.status, body: await r.json().catch(() => ({})) }));
+
+  /* A staff member who may edit products and nothing else. */
+  const made = await post('/api/auth/users', {
+    name: 'Content Editor', email: 'editor-publish-test@example.com',
+    password: 'suite-password-2', role: 'staff',
+    permissions: { products: 'edit', cases: 'edit' }
+  });
+  const staffLogin = await post('/api/auth/login',
+    { email: 'editor-publish-test@example.com', password: 'suite-password-2' });
+  const staffToken = staffLogin.body.token;
+  check('a staff account with content permissions can sign in',
+        !!staffToken && made.status === 201, 'status ' + made.status + ' (201 Created)');
+
+  let r2 = await asStaff('/api/publish', 'POST', {}, staffToken);
+  check('that staff account is REFUSED the publish route',
+        r2.status === 403, 'status ' + r2.status);
+
+  r2 = await asStaff('/api/publish/state', 'GET', undefined, staffToken);
+  check('and cannot even read the publish state without `publish` view',
+        r2.status === 403, 'status ' + r2.status);
+
+  r2 = await asStaff('/api/cms?type=products', 'GET', undefined, staffToken);
+  check('CONTROL: the same account IS allowed what it has rights to',
+        r2.status === 200,
+        'so the 403s above are the publish permission, not a broken token');
+
+  r2 = await asStaff('/api/publish', 'POST', {}, null);
+  check('a stranger with no token is refused too', r2.status === 401 || r2.status === 403,
+        'status ' + r2.status);
+
+  /* The administrator may, because an admin holds every module by role. */
+  r2 = await asStaff('/api/publish/state', 'GET', undefined, TOKEN);
+  check('an administrator can read the publish state', r2.status === 200,
+        'status ' + r2.status);
+  check('the state says whether publishing is switched on at all',
+        r2.body && typeof r2.body.configured === 'boolean',
+        'configured=' + (r2.body || {}).configured);
+  check('and counts what is waiting to go live',
+        r2.body && typeof r2.body.unpublishedChanges === 'number',
+        r2.body.unpublishedChanges + ' change(s) waiting');
+
+  /* Unconfigured must FAIL CLOSED and say so, not pretend to publish. The
+     suite runs with no GITHUB_TOKEN, so this is the real path. */
+  r2 = await asStaff('/api/publish', 'POST', {}, TOKEN);
+  check('with no GitHub credentials the publish REFUSES rather than lying',
+        r2.status === 503 && /not switched on/i.test(r2.body.error || ''),
+        'status ' + r2.status + ' "' + (r2.body.error || '') + '"');
+
+  const logged = await db.collection('publishes').find({}).toArray();
+  check('and the attempt is still recorded, so a silent failure is impossible',
+        logged.length > 0 && logged[logged.length - 1].status === 'not-configured',
+        logged.length + ' entr(ies), last status ' +
+        (logged.length ? logged[logged.length - 1].status : 'none'));
+
+  /* The activity trail, read. */
+  r2 = await asStaff('/api/activity', 'GET', undefined, TOKEN);
+  check('an administrator can read the activity trail', r2.status === 200,
+        Array.isArray(r2.body) ? r2.body.length + ' entr(ies)' : 'not an array');
+  r2 = await asStaff('/api/activity', 'GET', undefined, null);
+  check('CONTROL: a stranger cannot', r2.status === 403, 'status ' + r2.status);
+
+  await db.collection('publishes').deleteMany({});
+  await db.collection(AUTH_COLLECTIONS.users)
+    .deleteMany({ email: 'editor-publish-test@example.com' });
+
   server.close();
   for (const c of Object.values(COLLECTIONS)) await db.collection(c).deleteMany({});
   await db.collection('homepage').deleteMany({});

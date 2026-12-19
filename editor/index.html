@@ -3,9 +3,67 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <!-- The editor is a private tool, never a page of the public site. -->
+    <!-- The admin is a private tool, never a page of the public site. -->
     <meta name="robots" content="noindex, nofollow">
-    <title>Wonder Herb — 頁面編輯器</title>
+    <title>Wonder Herb — 管理後台</title>
+
+    <!--
+      THE DESIGN'S OWN THREE FACES, loaded exactly as its prototype does.
+      Leaving these out was the single biggest reason the rebuilt admin did
+      not look like the design: every size, weight and line-height was taken
+      from a prototype rendered in IBM Plex Sans and Noto Sans TC, and without
+      them the browser substituted its own UI font, so the proportions were
+      wrong everywhere at once. Noto Sans TC is the one that matters most
+      here - it is what renders 康草堂 and every Chinese label in the nav.
+    -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
+
+    <style>
+      /* Lifted from the prototype's own <helmet> block, so the shell it sits
+         in matches rather than approximates. */
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #eceeef; }
+      a { color: #0f6b6b; text-decoration: none; }
+      a:hover { color: #0a5252; text-decoration: underline; }
+      :focus-visible { outline: 2px solid #0f6b6b; outline-offset: 2px; }
+      ::selection { background: #cfe3e3; }
+      input, select, textarea, button { font: inherit; color: inherit; }
+      /* ---- MOTION AND HOVER, from the prototype's own values ----
+         The rebuilt admin had NEITHER, which is most of why it felt like a
+         prototype: nothing responded to the pointer and every screen change
+         was an instant hard cut. The design specifies both - 18 elements
+         hover to #f1f4f4, 16 primary buttons to #0a5252, and panels enter
+         with whFade over .18s. */
+      @keyframes whSpin { to { transform: rotate(360deg); } }
+      @keyframes whFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+      .wh-fade { animation: whFade .18s ease-out; }
+      .wh-fade-fast { animation: whFade .14s ease-out; }
+      .wh-spin { animation: whSpin .9s linear infinite; }
+
+      /* Quiet, uniform feedback. `background-color` and `border-color` only -
+         transitioning `all` would also animate layout properties and make
+         the thing feel loose rather than responsive. */
+      .wh-nav, .wh-btn, .wh-row {
+        transition: background-color .13s ease, border-color .13s ease, color .13s ease;
+      }
+      .wh-nav:hover   { background: #f1f4f4 !important; }
+      .wh-btn:hover:not(:disabled)  { background: #f1f4f4; }
+      .wh-btn-primary { transition: background-color .13s ease, border-color .13s ease; }
+      .wh-btn-primary:hover:not(:disabled) { background: #0a5252 !important; border-color: #0a5252 !important; }
+      .wh-btn-danger:hover:not(:disabled)  { background: #fcf4f5 !important; }
+      .wh-row:hover   { background: #f7f9f9; }
+      .wh-card        { transition: border-color .13s ease, box-shadow .13s ease; }
+      .wh-card:hover  { border-color: #c8cfd1; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+      input:focus, textarea:focus, select:focus { border-color: #0f6b6b; }
+      button:disabled { cursor: default; opacity: .55; }
+
+      @media (prefers-reduced-motion: reduce) {
+        * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

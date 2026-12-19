@@ -1,0 +1,117 @@
+# Publish: MongoDB -> data/ -> rendered HTML -> gates -> commit -> main.
+#
+# WHY THIS IS A WORKFLOW AND NOT A FUNCTION (P12-T5).
+#
+# The obvious shape for a Publish button is "the API runs `npm run publish`".
+# It cannot. That pipeline performs 17 writes - export rewrites data/, render
+# rewrites 30 HTML files, build-sitemap rewrites sitemap.xml - and the API now
+# runs on Vercel, where the filesystem is READ-ONLY except /tmp. There is also
+# nothing to commit from: a function has no checkout and no git identity, and
+# giving a public web service push credentials is the option the plan rejected
+# outright (BUILD_TASKS, P12-T5: "push credentials in a web service, racing").
+#
+# CI has exactly what the function lacks: a real checkout, a writable disk, and
+# a GITHUB_TOKEN already scoped to this repository. So the admin's Publish
+# button does not publish. It ASKS for a publish, and this runs.
+#
+#   admin  --POST /api/publish-->  repository_dispatch  -->  this workflow
+#            (checks the `publish` permission, records the request)
+#
+# WHAT RUNS HERE IS `npm run publish`, UNCHANGED - the same command a developer
+# runs locally, so there is one definition of what publishing means and no
+# second pipeline to drift. It stops on the first failure, and the gates
+# (test:seo, test:data) are inside it.
+#
+# THE SAFETY PROPERTY, and it is the whole point: a failed gate means NOTHING
+# IS COMMITTED. The live site is not built from this job - it is built by
+# static.yml from what lands on main. No commit, no push, no deploy, and the
+# site visitors see is untouched. That is how "Your live site has not changed"
+# can be said honestly in the admin.
+name: Publish the site from the admin
+
+on:
+  # The admin's Publish button, via POST /api/publish.
+  repository_dispatch:
+    types: [publish]
+  # And by hand, from the Actions tab, for when the admin is down or someone
+  # wants to publish without it.
+  workflow_dispatch:
+
+permissions:
+  contents: write        # the commit; static.yml does the deploy
+
+# One publish at a time. A second request while one is running waits rather
+# than racing it onto the same branch - two jobs doing `git push` to main is
+# exactly the failure the plan predicted.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # legacy/ must be present: test:seo lifts each page's styles from its
+          # retired original, and test:data asserts every original carries
+          # noindex. Both FAIL without it.
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: npm ci --no-audit --no-fund
+
+      - name: 'Publish: export, render, sitemap, and the two gates'
+        # The same command, unchanged. It exits non-zero on the first failure
+        # and the steps below never run.
+        env:
+          MONGO_URL: ${{ secrets.MONGO_URL }}
+          MONGO_DB: ${{ secrets.MONGO_DB || 'wonderherb' }}
+        run: npm run publish
+
+      - name: What changed
+        id: diff
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "changed=no" >> "$GITHUB_OUTPUT"
+            echo "Nothing changed. The database and the committed files already agree."
+          else
+            echo "changed=yes" >> "$GITHUB_OUTPUT"
+            git status --porcelain
+          fi
+
+      - name: Commit and push
+        # Reached ONLY when every stage above succeeded, gates included. A
+        # failed gate exits the job before this step, so a broken page cannot
+        # reach main and therefore cannot reach the live site.
+        if: steps.diff.outputs.changed == 'yes'
+        run: |
+          set -euo pipefail
+          git config user.name  "wonder-herb publish"
+          git config user.email "noreply@wonder-herb.com"
+          git add -A
+          git commit -m "Publish from the admin
+
+          Rendered from MongoDB by .github/workflows/publish.yml.
+          SEO and published-data gates passed before this commit existed.
+
+          Requested by: ${{ github.event.client_payload.by || 'workflow_dispatch' }}"
+          git push origin HEAD:main
+
+      - name: Result
+        run: |
+          if [ "${{ steps.diff.outputs.changed }}" = "yes" ]; then
+            echo "Published. static.yml now deploys main to GitHub Pages."
+          else
+            echo "Nothing to publish - no file changed."
+          fi

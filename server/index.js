@@ -19,6 +19,9 @@ const reports = require('./reports');
 const sales = require('./sales');
 const stock = require('./stock');
 const chat = require('./chat');
+const publish = require('./publish');
+const adminData = require('./admin');
+const liveSite = require('./live');
 
 const PORT = process.env.PORT || 4000;
 
@@ -167,6 +170,83 @@ const asyncRoute = fn => (req, res) => fn(req, res).catch(err => {
 });
 
 /* ---------------------------------------------------------------- health */
+
+/* ------------------------------------------------- the site, on demand
+   A page is rendered WHEN A VISITOR ASKS FOR IT, from MongoDB, instead of
+   being built ahead of time into a file. That is what makes an edit appear
+   immediately: there is nothing to rebuild, only a cache to clear.
+
+   Proven byte-identical to the static build - the same renderPage(), the same
+   content through the same projections - so this changes when a page is made,
+   not what it contains.
+
+   Unauthenticated BY DESIGN: it is the public website. It reads only what
+   server/projections.js marks publishable, so no stock figure, no editor's
+   email address and no audit trail can reach it, whoever asks. */
+/* THE REAL URLs, not a /live/ prefix.
+ *
+ * The first version served these at /live/:slug and the page arrived with no
+ * styling at all. The HTML was right - byte-identical to the static build -
+ * but every page links its CSS RELATIVELY ("assets/page-index.css"), so from
+ * /live/index the browser resolved that to /live/assets/... and got a 404.
+ *
+ * Serving at the page's own path is both the fix and what production needs:
+ * / and /index.html and /產品介紹.html, exactly where the static files sit, so
+ * every relative link in the markup resolves the way it always has. Registered
+ * BEFORE express.static, so the live render wins over the committed file. */
+async function liveHandler(req, res, next) {
+  let pathname;
+  try { pathname = decodeURIComponent(req.path); } catch (e) { return next(); }
+
+  const db = await connect();
+  const tree = await liveSite.treeForPath(db, pathname);
+  if (!tree) return next();                 /* not a page - let static serve it */
+
+  let renderer;
+  try { renderer = require('../renderer/render'); }
+  catch (err) { return next(); }            /* no bundle: fall back to the file */
+
+  const lang = String(req.query.lang || 'zh');
+  const data = await liveSite.liveData(db);
+  const assets = tree.assets || {};
+  const html = renderer.renderPage(tree, lang, data, {
+    styles: renderer.loadStyles(assets.stylesFrom),
+    chrome: renderer.loadChrome(assets, lang)
+  });
+
+  res.set('Cache-Control', liveSite.CACHE_HEADER);
+  res.set('X-Rendered', 'on-demand');        /* so you can tell which served it */
+  res.type('text/html; charset=utf-8').send(html);
+}
+
+/* Only when switched on. Off, the committed files are served exactly as before,
+   so this cannot change what the site does until someone asks for it. */
+if (process.env.LIVE_PAGES === '1') {
+  /* NOT asyncRoute: it is `fn => (req, res) => ...` and drops `next`, so every
+     asset request died with "next is not a function" and answered 500 instead
+     of falling through to the file. Middleware needs all three arguments. */
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api/')) return next();
+    liveHandler(req, res, next).catch(err => {
+      /* THE STATIC FILE IS THE FALLBACK, and this is the line that keeps the
+         old guarantee alive. If MongoDB is unreachable, or the renderer
+         throws, the visitor still gets the committed page - stale by one
+         publish, but a working site. On-demand rendering buys instant
+         updates; it does not have to cost the resilience that made the
+         static build worth having. */
+      console.error('live render failed, serving the committed file:', err.message);
+      next();
+    });
+  });
+}
+
+/* Which pages exist, for a cache purge and for the sitemap. */
+app.get('/api/live/pages', asyncRoute(async (req, res) => {
+  const db = await connect();
+  res.json({ enabled: process.env.LIVE_PAGES === '1',
+             pages: await liveSite.livePaths(db) });
+}));
+
 app.get('/api/health', asyncRoute(async (req, res) => {
   const db = await connect();
   const counts = {};
@@ -263,6 +343,105 @@ app.post('/api/activity', asyncRoute(async (req, res) => {
   }
   res.json({ success: true });
 }));
+
+/* The trail, read. POST existed from the start; GET did not, so the dashboard
+   screen the design specifies had no way to show the thing the API had been
+   carefully recording all along. Console users only - it names who changed
+   what, which is not a visitor's business. */
+app.get('/api/activity', asyncRoute(async (req, res) => {
+  const found = await auth.currentUser(req);
+  if (!found || !auth.hasConsoleAccess(found.user)) {
+    return res.status(403).json({ error: 'Only console users read the activity trail' });
+  }
+  const db = await connect();
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
+  const rows = await db.collection(COLLECTIONS.activity)
+    .find({}, { projection: { _id: 0, pos: 0, updatedAt: 0 } })
+    .sort({ pos: 1 }).limit(limit).toArray();
+  res.json(rows);
+}));
+
+/* ---------------------------------------------------------------- publish
+   See the header of server/publish.js for why this requests a publish rather
+   than performing one. */
+
+app.get('/api/publish/state', asyncRoute(async (req, res) => {
+  /* `view` is enough to SEE the state - the top bar shows "3 unpublished
+     changes" to anyone who may look, and the button is only enabled for
+     someone who may press it. */
+  const actor = await requireCan(req, res, 'publish', 'view');
+  if (!actor) return;
+  const db = await connect();
+  res.json(await publish.state(db));
+}));
+
+app.post('/api/publish', asyncRoute(async (req, res) => {
+  /* Gated on the `publish` PERMISSION, never on merely being signed in. A
+     staff account that may edit products must not be able to push the site
+     live (P12-T5). */
+  const actor = await requireCan(req, res, 'publish', 'edit');
+  if (!actor) return;
+  const db = await connect();
+  const out = await publish.request(db, actor);
+  res.status(out.code).json(out.body);
+}));
+
+/* ------------------------------------------------- the remaining screens
+   Media library, missing translations, publish history, enquiries and site
+   settings. Read-only or additive - none of them touches a page tree or the
+   published HTML, which is why they ship ahead of the P12-T4 migration. */
+
+app.get('/api/media', asyncRoute(async (req, res) => {
+  const actor = await requireCan(req, res, 'pages', 'view');
+  if (!actor) return;
+  res.json(adminData.media());
+}));
+
+app.get('/api/translations', asyncRoute(async (req, res) => {
+  const actor = await requireCan(req, res, 'pages', 'view');
+  if (!actor) return;
+  const db = await connect();
+  res.json(await adminData.translations(db, req.query.lang));
+}));
+
+app.get('/api/publish/history', asyncRoute(async (req, res) => {
+  const actor = await requireCan(req, res, 'publish', 'view');
+  if (!actor) return;
+  const db = await connect();
+  res.json(await adminData.history(db, req.query.limit));
+}));
+
+app.get('/api/enquiries', asyncRoute(async (req, res) => {
+  /* Names and messages from the public, so console access is not enough -
+     this rides on `sales`, the same privilege that sees customers. */
+  const actor = await requireCan(req, res, 'sales', 'view');
+  if (!actor) return;
+  const db = await connect();
+  res.json(await adminData.enquiries(db, req.query.limit));
+}));
+
+/* The endpoint the public contact form will post to (Phase 15). Unauthenticated
+   by necessity - a visitor has no account - so it stores a name, a contact and
+   a message and nothing else, and is never exported. */
+app.post('/api/enquiries', asyncRoute(async (req, res) => {
+  const db = await connect();
+  const out = await adminData.addEnquiry(db, req.body || {});
+  res.status(out.ok ? 200 : 400).json(out);
+}));
+
+app.get('/api/settings', asyncRoute(async (req, res) => {
+  const actor = await requireAdmin(req, res);
+  if (!actor) return;
+  res.json(adminData.settings());
+}));
+
+app.put('/api/settings', asyncRoute(async (req, res) => {
+  const actor = await requireAdmin(req, res);
+  if (!actor) return;
+  const out = adminData.saveSettings(req.body || {});
+  res.status(out.ok ? 200 : 400).json(out);
+}));
+
 
 /* ---------------------------------------------------------------- stock
    One atomic update per movement, so two people adjusting the same product
@@ -950,7 +1129,14 @@ app.post('/api/preview', asyncRoute(async (req, res) => {
     const data = renderer.loadData();
     const html = renderer.renderPage(safe, body.lang || renderer.PRIMARY, data, {
       styles: renderer.loadStyles(safe.assets.stylesFrom),
-      chrome: renderer.loadChrome(safe.assets.chromeFrom)
+      /* The WHOLE assets object, and the language. Passing only chromeFrom
+         goes through loadChrome's string shim, which has no `navActive` and no
+         `svgFilters` - so the preview highlighted the wrong nav item and
+         dropped the SVG filter block the published page carries. The preview
+         disagreeing with the published page is the one thing this route exists
+         to prevent (see its header), and it had been doing exactly that.
+         Found while proving the on-demand renderer byte-identical. */
+      chrome: renderer.loadChrome(safe.assets, body.lang || renderer.PRIMARY)
     });
     res.json({ html: html, lang: body.lang || renderer.PRIMARY, bytes: html.length });
   } catch (err) {

@@ -162,6 +162,14 @@ const EMAIL_ALLOW = [
   { files: /^admin\/index\.html$/,
     emails: ['info@wonder-herb.com', 'you@wonder-herb.com', 'name@wonder-herb.com'],
     why: 'the contact shown in the console, and input placeholders (no such mailbox is used)' },
+  /* The commit author the publish workflow writes as. A synthetic no-reply on
+     the business's own domain with no mailbox behind it - it exists so the
+     commits CI makes are attributable to the automation rather than to a
+     person, which is the opposite of a leaked login. Scoped to that one file:
+     an address appearing in any other workflow still fails. */
+  { files: /^\.github\/workflows\/publish\.yml$/,
+    emails: ['noreply@wonder-herb.com'],
+    why: 'the git author the publish workflow commits as; no mailbox exists' },
   { files: /^(SETUP\.md|\.env\.example|scripts\/create-admin\.js)$/,
     emails: ['you@wonder-herb.com', 'owner@wonder-herb.com'],
     why: 'documentation placeholders in setup instructions, not accounts' },

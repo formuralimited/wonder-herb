@@ -89,8 +89,12 @@ function SignIn({ onDone }) {
 }
 
 /* ----------------------------------------------------------------- editor - */
-export default function App() {
-  const [authed, setAuthed] = useState(!!api.token());
+/* `embedded` is how this becomes a ROUTE inside the admin shell rather than
+   an app of its own (P11-T2c). The shell owns sign-in and the chrome, so both
+   are skipped; the page picker and language switch stay, because those are
+   the page editor's own controls and not duplicated chrome. */
+export default function App({ embedded }) {
+  const [authed, setAuthed] = useState(embedded || !!api.token());
   const [slugs, setSlugs] = useState([]);
   const [slug, setSlug] = useState('');
   const [original, setOriginal] = useState(null);   // the WHOLE tree, all languages
@@ -168,12 +172,12 @@ export default function App() {
     } catch (err) { setError(err.message); setStatus(''); }
   }, [slug, original, lang]);
 
-  if (!authed) return <SignIn onDone={() => setAuthed(true)} />;
+  if (!authed && !embedded) return <SignIn onDone={() => setAuthed(true)} />;
 
   const signOut = () => { api.setToken(''); setAuthed(false); };
 
   return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ height: embedded ? '100%' : '100vh', display: 'flex', flexDirection: 'column' }}>
       <div style={bar}>
         <strong style={{ color: '#7ee0d6' }}>康草堂 編輯器</strong>
 

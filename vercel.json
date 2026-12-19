@@ -37,13 +37,19 @@
       "includeFiles": "data/**"
     },
     "api/index.js": {
-      "maxDuration": 30
+      "maxDuration": 30,
+      "includeFiles": "{renderer,sections,assets,data}/**"
     }
   },
   "rewrites": [
     {
       "source": "/api/(.*)",
       "destination": "/api/index"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/api/index"
     }
-  ]
+  ],
+  "buildCommand": "npm run sections:build"
 }

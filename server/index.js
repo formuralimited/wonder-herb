@@ -23,6 +23,7 @@ const publish = require('./publish');
 const adminData = require('./admin');
 const liveSite = require('./live');
 const gate = require('./gate');
+const purge = require('./purge');
 
 const PORT = process.env.PORT || 4000;
 
@@ -216,6 +217,9 @@ async function liveHandler(req, res, next) {
   });
 
   res.set('Cache-Control', liveSite.CACHE_HEADER);
+  /* What a save will purge. Without these the page is cached for a year and
+     an edit changes nothing until it expires - see server/purge.js. */
+  res.set('Cache-Tag', purge.tagsFor(tree.slug).join(', '));
   res.set('X-Rendered', 'on-demand');        /* so you can tell which served it */
   res.type('text/html; charset=utf-8').send(html);
 }
@@ -307,6 +311,10 @@ app.post('/api/cms', asyncRoute(async (req, res) => {
   const { items, merges } = protectLangMaps(stored, req.body);
   const count = await writeList(db, type, items);
   const body = { success: true, type, count };
+  /* A content list can appear on any page, so this clears the whole site. */
+  const purgedSite = await purge.purge(purge.tagsForWrite('content'));
+  body.cache = purgedSite.ok ? (purgedSite.skipped || 'cleared')
+                             : 'NOT CLEARED: ' + purgedSite.error;
   if (merges.length) {
     body.mergedIntoPrimary = merges;
     body.notice = merges.length + ' field(s) arrived as plain text where a ' +
@@ -1078,8 +1086,14 @@ app.put('/api/pages/:slug', asyncRoute(async (req, res) => {
   }
 
   res.set('ETag', etagOf(doc));
+  /* The edit is saved; now throw away the cached copy of that page. A failed
+     purge is NOT a failed save - the content is correct in the database and
+     the site shows the previous version until the next purge - so it is
+     reported rather than thrown. */
+  const purged = await purge.purge(purge.tagsForWrite('page', slug));
   res.json({ success: true, slug: slug, sections: doc.sections.length,
-             updatedAt: doc.updatedAt });
+             updatedAt: doc.updatedAt,
+             cache: purged.ok ? (purged.skipped || 'cleared') : 'NOT CLEARED: ' + purged.error });
 }));
 
 /* ---------------------------------------------------------------- preview

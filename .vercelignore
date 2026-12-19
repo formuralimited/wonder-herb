@@ -56,15 +56,49 @@
 !/server/sales-report.js
 !/server/stock.js
 !/server/reports.js
+# The modules added for the admin and for on-demand rendering. Naming files
+# one by one is the safe direction for this list to fail in - but it fails
+# BOTH ways, and this is the other one: every module here was missing from the
+# first deploy, so server/index.js could not require them and /api/health
+# answered 500 where it had answered 200. An allow-list protects you from what
+# you forget to exclude and punishes you for what you forget to include; the
+# check is `node -e "require('./server/index.js')"` against this list, which is
+# what scripts/test-deploy-set.js now does.
+!/server/admin.js
+!/server/gate.js
+!/server/live.js
+!/server/projections.js
+!/server/publish.js
+!/server/purge.js
 
-# server/index.js imports this at module level, for the preview route's
-# stylesFrom/chromeFrom safety check. 44 lines, needs only fs and path.
-# The RENDERER ITSELF is deliberately not here: server/index.js requires it
-# lazily, inside the route, and answers "Renderer not built" if it is absent -
-# so preview degrades to a clear message instead of taking the API down.
+# THE RENDERER NOW SHIPS, because the site is rendered on demand (owner's
+# decision: publishing should be instant, like Wix). A page is built when a
+# visitor asks for it, from MongoDB, so render.js runs here rather than in a
+# build.
+#
+# What it needs at request time, checked rather than assumed:
+#   render.js + head.js + template.js + chrome.js + i18n.js + source-page.js
+#   renderer/chrome/      the shared chrome partials siteChrome reads
+#   sections/             built into renderer/.build/sections.cjs by the
+#                         build command; the bundle itself is gitignored
+#
+# legacy/ is NOT here, and that was worth checking: loadStyles would read it,
+# but no tree sets `stylesFrom`, and the chrome comes from renderer/chrome/.
+# 1.9 MB that would have shipped on an assumption.
 !/renderer
 /renderer/*
 !/renderer/source-page.js
+!/renderer/render.js
+!/renderer/head.js
+!/renderer/template.js
+!/renderer/chrome.js
+!/renderer/i18n.js
+!/renderer/build-sections.js
+!/renderer/chrome
+!/sections
+
+# The published CSS and the per-section behaviour files every page links.
+!/assets
 
 !/data
 

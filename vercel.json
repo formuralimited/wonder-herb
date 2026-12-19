@@ -51,6 +51,6 @@
       "destination": "/api/index"
     }
   ],
-  "buildCommand": "npm run sections:build",
+  "buildCommand": "npm run sections:build && cp -r assets public/assets",
   "outputDirectory": "public"
 }

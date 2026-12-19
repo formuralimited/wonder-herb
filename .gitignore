@@ -64,3 +64,8 @@ media/.staging/
 # rebuilt from source every time - a committed build is a second copy of the
 # app that nobody edits and everybody trusts.
 editor/dist/
+
+# Staged into the static output by the Vercel build (`cp -r assets public/assets`)
+# so the CDN serves the stylesheets and behaviour files directly, instead of
+# every one of them waking a serverless function. A copy, never a source.
+public/assets/

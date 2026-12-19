@@ -322,6 +322,55 @@ const post = (p, body) => fetch(BASE + p, {
   await pagesCol.deleteMany({ slug: 'concurrency-probe' });
 
 
+  /* ----------------------------------------------------- the save gate -- */
+  /* On-demand rendering removed the build that test:seo and test:data used to
+     run in, so those checks moved to the WRITE. The assertion that matters is
+     not that the route answers 422 - it is that NOTHING WAS WRITTEN, because a
+     gate that refuses and saves anyway is worse than none. */
+  console.log('\n=== a page that fails its checks cannot be saved ===\n');
+
+  const good = { slug: 'gate-probe', path: 'gate-probe.html',
+                 title: { zh: '測試' },
+                 seo: { title: { zh: '標題' }, description: { zh: '描述' } },
+                 sections: [{ type: 'text-block', fields: { body: { zh: 'ok' } } }] };
+
+  let gp = await putPage('gate-probe', good);
+  check('a sound page saves', gp.status === 200, 'status ' + gp.status);
+  const version = new Date((await getPage('gate-probe')).body.updatedAt).toISOString();
+
+  const rated = JSON.parse(JSON.stringify(good));
+  rated.sections[0].fields.ratingValue = '4.8';
+  rated.sections[0].fields.reviewCount = 37;
+  gp = await putPage('gate-probe', rated, version);
+  check('a page carrying INVENTED RATINGS is refused',
+        gp.status === 422 && gp.body.conflict === 'rejected-by-check',
+        'status ' + gp.status);
+  check('and the refusal says the live site is unaffected',
+        /live site has not changed/i.test(gp.body.reassure || ''), gp.body.reassure || '');
+
+  let probe = await getPage('gate-probe');
+  check('NOTHING WAS WRITTEN - the stored page still has no rating',
+        !JSON.stringify(probe.body).includes('ratingValue'),
+        'the refusal did not half-save');
+
+  const leaky = JSON.parse(JSON.stringify(good));
+  leaky.sections[0].fields.body = { zh: 'contact someone.private@example.com' };
+  gp = await putPage('gate-probe', leaky, version);
+  check('a page carrying a personal email address is refused',
+        gp.status === 422, 'status ' + gp.status);
+  probe = await getPage('gate-probe');
+  check('and that was not written either',
+        !JSON.stringify(probe.body).includes('someone.private@'), 'clean');
+
+  /* CONTROL: the gate must not simply refuse everything. */
+  const edited = JSON.parse(JSON.stringify(good));
+  edited.sections[0].fields.body = { zh: 'an ordinary edit' };
+  gp = await putPage('gate-probe', edited, version);
+  check('CONTROL: an ordinary edit still saves',
+        gp.status === 200, 'status ' + gp.status);
+
+  await db.collection('pages').deleteMany({ slug: 'gate-probe' });
+
   /* ------------------------------------------------------------------------
      P12-T5 - Publish is gated on the PERMISSION, not on being signed in.
 

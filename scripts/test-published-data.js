@@ -173,6 +173,15 @@ const EMAIL_ALLOW = [
   { files: /^(SETUP\.md|\.env\.example|scripts\/create-admin\.js)$/,
     emails: ['you@wonder-herb.com', 'owner@wonder-herb.com'],
     why: 'documentation placeholders in setup instructions, not accounts' },
+  /* The save-time gate carries the SAME public allowlist this file does, for
+     the same reason: it has to recognise the addresses the business publishes
+     in order to let them through. Two copies of one list is a drift risk and
+     is noted as such - the shorter-term answer is that both are four
+     well-known strings and a change to either without the other fails here. */
+  { files: /^server\/gate\.js$/,
+    emails: ['info@wonder-herb.com', 'wonderherbusa@gmail.com',
+             'jc@smartgroupinc.org', 'enquiry@provital.com.au'],
+    why: 'the published-address allowlist the save-time gate checks against' },
   { files: /^(docs\/FINDINGS\.md|scripts\/test-published-data\.js)$/,
     emails: ['info@wonder-herb.com', 'owner@wonder-herb.com'],
     why: 'named as examples of an allowed and a disallowed address, never as a real login' },

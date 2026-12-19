@@ -6,7 +6,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { connect, close, COLLECTIONS, PAGE_COLLECTIONS } = require('../server/db');
+const { connect, close, COLLECTIONS, PAGE_COLLECTIONS, DB_NAME } = require('../server/db');
 const { PRIMARY } = require('../renderer/i18n');
 
 const DATA = path.join(__dirname, '..', 'data');
@@ -134,6 +134,26 @@ function writePages(trees) {
    strips an email address out of public output does not stay in step with the
    first - it drifts, and you find out when the address is on a page. */
 const { stripId, forSite, pageForSite, productForSite } = require('../server/projections');
+
+/* A TEST DATABASE MAY NOT BE EXPORTED INTO data/.
+ *
+ * This is not hypothetical. The publish pipeline gained a "run it locally"
+ * path, which spawned this script with `env: process.env` - and inside the
+ * test suite that env names wonderherb_test. So a test run exported two
+ * fixture products over the real catalogue, and `npm run render` then wrote
+ * them into index.html, 產品介紹.html and nine English pages. Nothing was lost
+ * (MongoDB still held the real six) but the working tree was one commit away
+ * from publishing a two-product shop.
+ *
+ * The cause was fixed by making local publish opt-in. This is the guard that
+ * does not depend on remembering: data/ is published content, and a database
+ * named for testing can never be its source, whatever called this. */
+const TEST_DB = /(^|[_-])test($|[_-])/i;
+if (TEST_DB.test(DB_NAME)) {
+  console.error('\nREFUSED: MONGO_DB is "' + DB_NAME + '", which looks like a test database.');
+  console.error('data/ is published content and must only ever come from the real one.\n');
+  process.exit(1);
+}
 
 (async () => {
   console.log('Exporting MongoDB to data/ ...\n');

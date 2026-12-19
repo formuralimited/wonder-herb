@@ -22,6 +22,7 @@ const chat = require('./chat');
 const publish = require('./publish');
 const adminData = require('./admin');
 const liveSite = require('./live');
+const gate = require('./gate');
 
 const PORT = process.env.PORT || 4000;
 
@@ -1002,6 +1003,22 @@ app.put('/api/pages/:slug', asyncRoute(async (req, res) => {
   if (!Array.isArray(body.sections)) {
     return res.status(400).json({ error: 'A page tree needs a sections array' });
   }
+  /* THE GATE, AT THE WRITE. With on-demand rendering there is no build left
+     to hang test:seo and test:data on, so a page is checked here and the save
+     is REFUSED - which is also earlier and kinder, because the editor finds
+     out while the change is still in front of them. See server/gate.js. */
+  const existingForGate = await (await connect())
+    .collection(PAGE_COLLECTIONS.pages).findOne({ slug: cleanSlug(req.params.slug) });
+  const problems = gate.checkTree(body, existingForGate);
+  if (problems.length) {
+    return res.status(422).json({
+      error: problems[0],
+      problems: problems,
+      conflict: 'rejected-by-check',
+      reassure: 'Nothing was saved and your live site has not changed.'
+    });
+  }
+
   const db = await connect();
   const pages = db.collection(PAGE_COLLECTIONS.pages);
 

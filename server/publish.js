@@ -104,6 +104,14 @@ async function state(db) {
 const ROOT = path.join(__dirname, '..');
 
 function canPublishLocally() {
+  /* AN EXPLICIT OPT-IN, not a thing that happens because the disk is
+     writable. Running the whole publish pipeline from a web request is a
+     developer convenience; left automatic it also fired inside the test
+     suite, which spent a minute building the site from fixture data and then
+     reported a confusing SEO failure instead of the "not configured" the test
+     was asking about. A convenience nobody switched on is a surprise.
+     `npm run dev:live` sets it. */
+  if (process.env.ALLOW_LOCAL_PUBLISH !== '1') return false;
   if (configured()) return false;                 /* GitHub wins when present */
   try { fs.accessSync(path.join(ROOT, 'data'), fs.constants.W_OK); return true; }
   catch (e) { return false; }

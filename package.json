@@ -40,7 +40,8 @@
     "test:sitemap": "node scripts/build-sitemap.js --check",
     "media:gather": "node --env-file-if-exists=.env scripts/upload-media.js --gather",
     "media:upload": "node --env-file-if-exists=.env scripts/upload-media.js --upload",
-    "test:admin": "node scripts/test-admin.js"
+    "test:admin": "node scripts/test-admin.js",
+    "dev:live": "node -e \"process.env.LIVE_PAGES=1;process.env.ALLOW_LOCAL_PUBLISH=1;require(\"child_process\").spawn(process.execPath,[\"--env-file-if-exists=.env\",\"server/index.js\"],{stdio:\"inherit\",env:process.env})\""
   },
   "dependencies": {
     "cors": "^2.8.5",

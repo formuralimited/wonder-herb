@@ -109,6 +109,24 @@
 !/package.json
 !/package-lock.json
 
+# THE ADMIN. Its SOURCE ships because the build command compiles it here
+# (`npm run editor:build`), and the compiled output goes to public/admin/,
+# which Vercel serves as static files - the filesystem is matched before the
+# catch-all rewrite, the same way /assets/* is.
+#
+# What actually reaches a browser is editor/dist, not this. These are JSX
+# modules: the function does not read them and no route serves them, but they
+# are readable as source on the deployment, so nothing secret may ever live in
+# this directory. It does not: the admin holds no credential, authenticates
+# through /api/auth/login like any client, and stores its token in the
+# browser. Keep it that way - an API key added to editor/ would be published.
+#
+# Named as a directory rather than file by file, unlike /server above, because
+# a React app's import graph is not a list anyone can keep current - the first
+# forgotten component would break the build rather than ship a hole, which is
+# the safe direction for THIS directory to fail in.
+!/editor
+
 # The empty directory Vercel's build step requires once a buildCommand exists.
 # See public/.gitkeep for why it is empty and must stay that way.
 !/public

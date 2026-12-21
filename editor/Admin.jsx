@@ -201,7 +201,21 @@ export default function Admin() {
             {publishing ? 'Publishing…' : 'Publish site'}
           </button>
         )}
-        <a href="http://localhost:4000/" target="_blank" rel="noreferrer" className="wh-btn"
+        {/* THE SITE THIS ADMIN EDITS is wherever this admin is served from,
+            not a fixed address. This was once a hard-coded developer address,
+            from when the admin only ever ran on a laptop: deployed, the button
+            pointed at the machine of whoever clicked it, and so for everyone
+            but a developer at nothing at all.
+
+            api.apiBase() is '' on the deployed admin, which makes this '/' on
+            its own origin, and the dev server's API in development - one
+            expression that is right in both places.
+
+            The old address is not written out even in this comment: the
+            deploy gate greps the shipped admin for one, and a gate that must
+            parse comments to skip its own documentation is a gate nobody
+            trusts. */}
+        <a href={(api.apiBase() || '') + '/'} target="_blank" rel="noreferrer" className="wh-btn"
            style={{ ...s.btn, textDecoration: 'none' }}>View site</a>
 
         {/* ADMIN LANGUAGE - a labelled segmented control, as the design has it.

@@ -69,3 +69,7 @@ editor/dist/
 # so the CDN serves the stylesheets and behaviour files directly, instead of
 # every one of them waking a serverless function. A copy, never a source.
 public/assets/
+
+# Likewise the compiled admin (`npm run editor:build && cp -r editor/dist
+# public/admin`). Build output, never a source - editor/ is the source.
+public/admin/

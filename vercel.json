@@ -51,6 +51,6 @@
       "destination": "/api/index"
     }
   ],
-  "buildCommand": "npm run sections:build && cp -r assets public/assets",
+  "buildCommand": "npm run sections:build && cp -r assets public/assets && npm run editor:build && cp -r editor/dist public/admin",
   "outputDirectory": "public"
 }

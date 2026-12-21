@@ -48,4 +48,10 @@ export default defineConfig({
   plugins: [cjsAsEsm, react()],
   server: { port: 5173, strictPort: true },
   build: { outDir: 'dist', emptyOutDir: true },
+  /* The built admin is served from /admin/ on the API's own origin, so its
+     script and style URLs must be absolute from there. Left at the default
+     '/', every asset would be requested from the site root, where the
+     on-demand render answers instead - a blank admin with no error worth
+     reading. The dev server is unaffected: it serves from the root of :5173. */
+  base: '/admin/',
 });

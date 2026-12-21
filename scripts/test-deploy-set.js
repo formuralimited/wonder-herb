@@ -111,10 +111,60 @@ check('the shared chrome partials ship', chromeFiles.every(f => shipped.has(f)),
 console.log('\n=== what must never ship ===\n');
 check('api/cms.js is absent - an unauthenticated open write endpoint',
       !shipped.has('api/cms.js'), 'excluded');
-['legacy', 'editor', 'scripts', 'docs', 'node_modules'].forEach(dir => {
+['legacy', 'scripts', 'docs', 'node_modules'].forEach(dir => {
   check(dir + '/ is absent',
         ![...shipped].some(f => f.startsWith(dir + '/')), 'excluded');
 });
+
+/* editor/ WAS on the list above and came off it deliberately (21 Dec 2026,
+   owner): the admin is compiled by the build command, so its source has to be
+   present for `npm run editor:build` to run. What reaches a browser is the
+   compiled editor/dist, served from public/admin/.
+ 
+   The protection the old assertion gave was never really "editor/ is absent" -
+   it was "nothing secret is published". So that is what is asserted now,
+   against the files themselves rather than their directory name. The admin
+   holds no credential by design: it authenticates through /api/auth/login
+   like any client and keeps its token in the browser. These checks are what
+   stops that drifting. */
+const editorFiles = [...shipped].filter(f => f.startsWith('editor/'));
+check('editor/ ships, because the build command compiles the admin from it',
+      editorFiles.length > 0, editorFiles.length + ' file(s)');
+check('editor/ carries no built output - the build makes it, git does not',
+      !editorFiles.some(f => f.startsWith('editor/dist/')), 'no editor/dist/');
+
+/* Readable as source on the deployment, so scanned as published text. */
+const SECRET_SHAPES = [
+  [/mongodb(\+srv)?:\/\//i, 'a database connection string'],
+  [/\bsk-[A-Za-z0-9_-]{16,}/, 'an API key'],
+  [/VERCEL_TOKEN\s*[:=]\s*['\"][^'\"]+/, 'a Vercel token'],
+  [/SUPER_ADMIN_PASSWORD\s*[:=]\s*['\"][^'\"]+/, 'the super-admin password']
+];
+const leaks = [];
+for (const f of editorFiles) {
+  let text = '';
+  try { text = fs.readFileSync(path.join(ROOT, f), 'utf8'); } catch (e) { continue; }
+  for (const [re, what] of SECRET_SHAPES) {
+    if (re.test(text)) leaks.push(f + ' (' + what + ')');
+  }
+}
+check('no credential is published in the admin source',
+      leaks.length === 0, leaks.length ? 'LEAKED: ' + leaks.join(', ')
+                                       : editorFiles.length + ' file(s) scanned');
+
+/* The deployed admin must call its OWN origin. Hard-coded to localhost:4000 it
+   would point every visitor at their own machine - which is what it did until
+   this deploy, in api.js and in the View site button. */
+const localhostRefs = editorFiles.filter(f => {
+  if (!/\.(js|jsx|mjs|html)$/.test(f)) return false;
+  let t = ''; try { t = fs.readFileSync(path.join(ROOT, f), 'utf8'); } catch (e) { return false; }
+  /* A reference guarded by import.meta.env.DEV is the development branch and
+     is correct; a bare one is an address baked into the shipped admin. */
+  return /localhost:\d+/.test(t) && !/import\.meta\.env\.DEV/.test(t);
+});
+check('no bare localhost address in the shipped admin',
+      localhostRefs.length === 0,
+      localhostRefs.length ? 'FOUND IN: ' + localhostRefs.join(', ') : 'same-origin');
 check('no .env file ships', ![...shipped].some(f => /(^|\/)\.env/.test(f)), 'excluded');
 check('no spreadsheet ships', ![...shipped].some(f => /\.xlsx$/i.test(f)), 'excluded');
 

@@ -19,7 +19,18 @@
  * system: there is still one users collection, one sessions collection and one
  * `requireAdmin`.
  */
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:4000';
+/* WHERE THE API IS.
+ *
+ * Built and served from /admin/ on the API's own origin, so the correct base
+ * is the EMPTY STRING - a same-origin relative call. Hard-coding the
+ * production URL would mean the admin on a preview deployment wrote to
+ * production, and would need editing for every new domain.
+ *
+ * `??` and not `||`, deliberately: '' is falsy, so `||` would fall through to
+ * localhost:4000 and the deployed admin would call a machine that is not
+ * there - silently, in the browser, with the login simply never answering. */
+const API_BASE = import.meta.env.VITE_API_BASE ??
+  (import.meta.env.DEV ? 'http://localhost:4000' : '');
 const TOKEN_KEY = 'wh_admin_token';                 // the same key admin/index.html uses
 
 export const apiBase = () => API_BASE;

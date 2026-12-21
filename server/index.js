@@ -267,7 +267,25 @@ app.get('/api/health', asyncRoute(async (req, res) => {
     counts[name] = await db.collection(COLLECTIONS[name]).countDocuments();
   }
   counts.homepage = await db.collection('homepage').countDocuments();
-  res.json({ ok: true, db: DB_NAME, url: SAFE_URL, counts });
+
+  /* IS PUBLISHING ACTUALLY WIRED UP? Reported here because the answer was "no"
+     in production for the whole first day of on-demand rendering and nothing
+     said so: a save returns `cache: 'no CDN configured'`, which nobody reads
+     until they are already wondering why the site has not changed (finding
+     52). A health check that says the database is up while edits silently
+     never reach visitors is answering the easy question.
+
+     `live` is what the visitor gets; `cachePurge` is whether an edit can reach
+     them. Both are booleans derived from configuration - no secret is
+     disclosed by saying that a credential is present. */
+  res.json({
+    ok: true,
+    db: DB_NAME,
+    url: SAFE_URL,
+    counts,
+    live: process.env.LIVE_PAGES === '1',
+    cachePurge: purge.configured() ? 'configured' : 'NOT CONFIGURED: edits will not reach the site'
+  });
 }));
 
 /* ------------------------------------------------------------------ chat

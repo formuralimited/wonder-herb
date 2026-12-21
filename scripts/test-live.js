@@ -101,6 +101,23 @@ const BUNDLE = path.join(__dirname, '..', 'renderer', '.build', 'sections.cjs');
   check('a stale copy is served while it re-renders',
     /stale-while-revalidate/.test(cc), cc);
 
+  console.log('\n=== the health check says whether publishing is wired up ===\n');
+  /* The gap this closes: for a whole day production was healthy, rendering
+     correctly, and unable to deliver a single edit - and /api/health said
+     nothing, because it only ever answered the easy question. */
+  const h = await (await fetch(BASE + '/api/health')).json();
+  check('it reports whether pages are served live', h.live === true, String(h.live));
+  check('it reports whether a save can clear the cache', typeof h.cachePurge === 'string',
+    String(h.cachePurge));
+  /* This suite runs with no VERCEL_TOKEN, so the honest answer is "no" - and
+     saying so is the whole point. A health check that reported "configured"
+     here would be the bug wearing a green badge. */
+  check('with no token it says so, and says what it costs',
+    /NOT CONFIGURED/.test(String(h.cachePurge)) && /not reach/.test(String(h.cachePurge)),
+    String(h.cachePurge));
+  check('it still does not disclose the credential itself',
+    !JSON.stringify(h).includes(process.env.VERCEL_TOKEN || '\u0000no-token\u0000'));
+
   console.log('\n=== what the live middleware must NOT take over ===\n');
   const health = await fetch(BASE + '/api/health');
   check('/api/* still reaches the API',

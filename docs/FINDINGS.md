@@ -2971,6 +2971,24 @@ with `LIVE_PAGES=1`, seeds a real tree from `data/pages/`, requests the page ove
 negative control: removing the `Vercel-Cache-Tag` line — restoring the bug exactly — fails four
 checks; the suite also proves the generic name alone does not satisfy it.
 
+**Verified in production, 21 Dec 2026, by effect.** The same measurement that found it:
+
+| | before the fix | after |
+| --- | --- | --- |
+| purge response | 200 | 200 |
+| `Age` across the purge | 174s -> 179s, climbing | 29s -> **STALE** -> **3s** |
+| cache state | `HIT` throughout | `STALE`, then re-rendered |
+
+The purge response was identical in both cases, which is the whole point: the API was never the
+thing that was broken, so the API's answer could never have told anyone. Only the cache's own age
+distinguishes a purge that worked from one that did nothing. The re-rendered page came back
+byte-identical to the committed build (42,732 bytes).
+
+**Still outstanding: `VERCEL_TOKEN`.** The verification above purged with an operator's
+credentials, not through `server/purge.js`. The tag mechanism is proven; the admin's own save path
+cannot use it until the token is set on production, and until then `purge()` takes its documented
+no-op branch. The header fix is necessary and not sufficient.
+
 **The standing lesson.** A deploy that is READY, an API that is healthy and pages that render
 correctly say nothing about whether a **change** reaches a visitor. Those are different questions
 and they need different checks. This is the third failure in this phase invisible from the

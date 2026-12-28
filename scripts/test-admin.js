@@ -329,6 +329,43 @@ const ROOT = path.join(__dirname, '..');
         deadHome && deadHome.hero_title === '測試標題',
         JSON.stringify(deadHome && deadHome.hero_title));
 
+  /* ---- the content language, as opposed to the admin's ------------- */
+  /* The header's 中/EN switches the INTERFACE. Several screens had no content
+     switch at all, which was not neutral - they were hard-wired to Chinese,
+     so the English already sitting in the database could not be reached from
+     the admin at all. Switching the header to EN left every box in Chinese
+     and looked broken, because two different questions had one control.
+
+     Asserted against the database by value, in BOTH directions: English must
+     appear when asked for, and saving it must leave the Chinese alone. */
+  const resBefore = await db.collection(PAGE_COLLECTIONS.pages).findOne({ slug: 'research' });
+  const itemBefore = resBefore.sections[2].fields.items[0];
+
+  await page.click('nav button:has-text("研究報告")');
+  await page.waitForSelector('h1:text-is("Research Report")', { timeout: 15000 });
+  const resTitle = page.locator('main input').first();
+  check('a content list opens in Chinese',
+        (await resTitle.inputValue()) === readZh(itemBefore.title),
+        JSON.stringify(await resTitle.inputValue()));
+
+  await page.selectOption('main select', 'en');
+  await page.waitForTimeout(400);
+  check('switching the CONTENT language shows the English already in the database',
+        (await resTitle.inputValue()) === (itemBefore.title || {}).en,
+        JSON.stringify(await resTitle.inputValue()));
+
+  await resTitle.fill('English title changed');
+  await page.click('main button:has-text("Save")');
+  await page.waitForTimeout(1500);
+  const resAfter = await db.collection(PAGE_COLLECTIONS.pages).findOne({ slug: 'research' });
+  const itemAfter = resAfter.sections[2].fields.items[0];
+  check('the English edit is saved',
+        itemAfter.title.en === 'English title changed', JSON.stringify(itemAfter.title));
+  check('CONTROL: and the Chinese is untouched by it',
+        itemAfter.title.zh === readZh(itemBefore.title), JSON.stringify(itemAfter.title));
+  check('CONTROL: href stayed a plain string, not wrapped per language',
+        typeof itemAfter.href === 'string', typeof itemAfter.href);
+
   /* The four content screens are the ones that edit a page tree rather than a
      collection, so prove one of them actually reached its data. */
   await page.click('nav button:has-text("小册子")');

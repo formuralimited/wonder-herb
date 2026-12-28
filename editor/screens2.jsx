@@ -16,6 +16,7 @@
 import React, { useState, useEffect } from 'react';
 import * as api from './api.js';
 import { c, s } from './tokens.js';
+import { LangPicker } from './screens.jsx';
 
 const PRIMARY = 'zh';
 const readLang = (v, lang) => {
@@ -63,6 +64,7 @@ function ContentList({ moduleId, may, say }) {
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [lang, setContentLang] = useState(PRIMARY);
   const editable = may('cases', 'edit');
 
   const load = () => {
@@ -152,6 +154,7 @@ function ContentList({ moduleId, may, say }) {
             </button>
           </div>
         )} />
+      <LangPicker lang={lang} onChange={setContentLang} />
 
       {items.map((it, i) => (
         <div key={i} className="wh-card wh-fade-fast" style={{ ...s.panel, padding: 16, marginBottom: 12 }}>
@@ -171,14 +174,18 @@ function ContentList({ moduleId, may, say }) {
             return (
               <div key={k} style={{ marginBottom: 9 }}>
                 <label style={s.label}>{k}</label>
+                {/* `perLang` is false for href and icon - a URL and a CSS class
+                    have no language, and writing them through writeLang would
+                    turn a string into { zh: … } on the first save. The language
+                    applies to the text fields only. */}
                 {long ? (
                   <textarea style={{ ...s.input, minHeight: 62 }} disabled={!editable}
-                    value={perLang ? readLang(v, PRIMARY) : (v || '')}
-                    onChange={e => edit(i, k, perLang ? writeLang(v, PRIMARY, e.target.value) : e.target.value)} />
+                    value={perLang ? readLang(v, lang) : (v || '')}
+                    onChange={e => edit(i, k, perLang ? writeLang(v, lang, e.target.value) : e.target.value)} />
                 ) : (
                   <input style={s.input} disabled={!editable}
-                    value={perLang ? readLang(v, PRIMARY) : (v || '')}
-                    onChange={e => edit(i, k, perLang ? writeLang(v, PRIMARY, e.target.value) : e.target.value)} />
+                    value={perLang ? readLang(v, lang) : (v || '')}
+                    onChange={e => edit(i, k, perLang ? writeLang(v, lang, e.target.value) : e.target.value)} />
                 )}
               </div>
             );

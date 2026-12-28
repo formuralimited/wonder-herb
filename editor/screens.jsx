@@ -32,6 +32,31 @@ const setLang = (v, lang, next) => {
 };
 
 /* ------------------------------------------------------------- scaffolding */
+/* THE CONTENT LANGUAGE, as opposed to the admin's own.
+ *
+ * The header's 中 / EN switches the INTERFACE. It does not - and should not -
+ * change which language of the CONTENT you are editing: a Chinese-speaking
+ * editor may well be writing the English text. Those are two different
+ * questions and the admin got one control for both, so switching to EN left
+ * every editable box in Chinese and looked broken.
+ *
+ * Every screen that edits translatable text carries this. Screens that had no
+ * switch at all were not neutral about it - they were hard-wired to Chinese,
+ * so the English copy on those pages could not be reached from the admin.
+ */
+export function LangPicker({ lang, onChange }) {
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <label style={s.label}>Content language</label>
+      <select value={lang} onChange={e => onChange(e.target.value)}
+              style={{ ...s.input, width: 'auto' }}>
+        <option value="zh">中文</option>
+        <option value="en">English</option>
+      </select>
+    </div>
+  );
+}
+
 export function NotBuilt({ title, why }) {
   return (
     <div style={{ ...s.panel, padding: 28, maxWidth: 620 }}>
@@ -283,6 +308,7 @@ function Products({ may, say }) {
 function Cases({ may, say }) {
   const { rows, setRows, error, dirty, setDirty } = useList('cases');
   const [busy, setBusy] = useState(false);
+  const [lang, setContentLang] = useState(PRIMARY);
   const editable = may('cases', 'edit');
 
   const save = async () => {
@@ -309,17 +335,22 @@ function Cases({ may, say }) {
      It passed the suite because the fixture was written to match this code
      rather than the database - a double shaped to the thing it is testing can
      never contradict it. The fixture now carries the real shape. */
-  const field = (r, k) => ((r && r[PRIMARY]) || {})[k] || '';
+  /* A case is LANGUAGE-FIRST, so the language picks the BLOCK, not the field:
+     rows[i][lang] = { title, subtitle, summary, content }. Editing English
+     therefore writes r.en and cannot touch r.zh - the separation is in the
+     shape itself. */
+  const field = (r, k) => ((r && r[lang]) || {})[k] || '';
   const setField = (i, k, value) => {
     const r = rows[i];
-    const block = { ...((r && r[PRIMARY]) || {}), [k]: value };
-    edit(i, PRIMARY, block);
+    const block = { ...((r && r[lang]) || {}), [k]: value };
+    edit(i, lang, block);
   };
 
   return (
     <div style={{ maxWidth: 900 }}>
       <Head title="Typical Cases" sub={rows.length + ' case studies'}
         right={editable && <SaveBar dirty={dirty} onSave={save} busy={busy} />} />
+      <LangPicker lang={lang} onChange={setContentLang} />
       {rows.map((r, i) => (
         <div key={i} className="wh-card wh-fade-fast" style={{ ...s.panel, padding: 16, marginBottom: 12 }}>
           <label style={s.label}>Title</label>
@@ -335,7 +366,8 @@ function Cases({ may, say }) {
             value={field(r, 'summary')}
             onChange={e => setField(i, 'summary', e.target.value)} />
           <div style={{ color: c.muted, fontSize: 12, marginTop: 8 }}>
-            Editing the Chinese. The other six languages in this record are untouched by a save.
+            Editing the {lang === 'zh' ? 'Chinese' : 'English'}. The other languages in this
+            record are untouched by a save.
           </div>
         </div>
       ))}
@@ -347,6 +379,7 @@ function Cases({ may, say }) {
 function Faq({ may, say }) {
   const { rows, setRows, error, dirty, setDirty } = useList('faq');
   const [busy, setBusy] = useState(false);
+  const [lang, setContentLang] = useState(PRIMARY);
   const editable = may('faq', 'edit');
 
   const save = async () => {
@@ -368,18 +401,19 @@ function Faq({ may, say }) {
       <Head title="Frequently Asked Questions"
         sub={rows.length + ' questions · the page and its Google FAQ data both come from this list'}
         right={editable && <SaveBar dirty={dirty} onSave={save} busy={busy} />} />
+      <LangPicker lang={lang} onChange={setContentLang} />
       {rows.map((r, i) => (
         <div key={i} className="wh-card wh-fade-fast" style={{ ...s.panel, padding: 16, marginBottom: 12 }}>
           <label style={s.label}>Question</label>
           <input style={{ ...s.input, marginBottom: 10 }} disabled={!editable}
-            value={readLang(r.q || r.question, PRIMARY)}
+            value={readLang(r.q || r.question, lang)}
             onChange={e => edit(i, r.q !== undefined ? 'q' : 'question',
-                               setLang(r.q || r.question, PRIMARY, e.target.value))} />
+                               setLang(r.q || r.question, lang, e.target.value))} />
           <label style={s.label}>Answer</label>
           <textarea style={{ ...s.input, minHeight: 80 }} disabled={!editable}
-            value={readLang(r.a || r.answer, PRIMARY)}
+            value={readLang(r.a || r.answer, lang)}
             onChange={e => edit(i, r.a !== undefined ? 'a' : 'answer',
-                               setLang(r.a || r.answer, PRIMARY, e.target.value))} />
+                               setLang(r.a || r.answer, lang, e.target.value))} />
         </div>
       ))}
     </div>

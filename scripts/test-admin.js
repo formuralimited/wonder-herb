@@ -33,6 +33,9 @@ const { connect, close, COLLECTIONS, AUTH_COLLECTIONS, PAGE_COLLECTIONS,
         ensureAuthIndexes, ensurePageIndexes } = require('../server/db');
 const auth = require('../server/auth');
 
+/* The zh value of a per-language field, for asserting against the database. */
+const readZh = v => (v && typeof v === 'object') ? (v.zh || '') : (v || '');
+
 const API = 'http://localhost:4121';
 const UI = 'http://localhost:4122';
 const ADMIN_EMAIL = 'admin-ui-test@example.com';
@@ -284,18 +287,47 @@ const ROOT = path.join(__dirname, '..');
   check('a case screen reads the LANGUAGE-FIRST shape, not an invented one',
         caseTitle === '測試個案', JSON.stringify(caseTitle));
 
+  /* THE HOMEPAGE SCREEN EDITS THE PAGE, NOT THE DEAD COLLECTION.
+     It used to read the `homepage` collection, which no page renders - the
+     homepage's text moved into its tree at Phase 9. Saving worked, publishing
+     worked, and the site never changed. test-render.js proves the collection
+     renders nothing; this proves the screen no longer touches it.
+
+     Asserted against the DATABASE by value, so a screen that renders an empty
+     box, or writes somewhere else, cannot pass. */
+  const homeBefore = await db.collection(PAGE_COLLECTIONS.pages).findOne({ slug: 'index' });
+  const heroBefore = homeBefore.sections[0].fields;
+
   await page.click('nav button:has-text("首頁文字")');
   await page.waitForSelector('h1:text-is("Homepage text")', { timeout: 15000 });
   const homeBox = page.locator('main textarea').first();
-  check('the homepage screen shows its plain-string value',
-        (await homeBox.inputValue()) === '測試標題', await homeBox.inputValue());
-  await homeBox.fill('測試標題-changed');
+  check('the homepage screen reads the PAGE TREE, not the dead collection',
+        (await homeBox.inputValue()) === readZh(heroBefore.badge),
+        JSON.stringify(await homeBox.inputValue()));
+
+  await homeBox.fill('測試徽章-changed');
   await page.click('main button:has-text("Save")');
-  await page.waitForTimeout(1200);
-  const home = await db.collection('homepage').findOne({ _id: 'homepage' });
-  check('and saving KEEPS it a plain string rather than wrapping it in a language map',
-        typeof home.hero_title === 'string' && home.hero_title === '測試標題-changed',
-        typeof home.hero_title + ' ' + JSON.stringify(home.hero_title));
+  await page.waitForTimeout(1500);
+  const homeAfter = await db.collection(PAGE_COLLECTIONS.pages).findOne({ slug: 'index' });
+  const heroAfter = homeAfter.sections[0].fields;
+  check('the edit lands in the page tree the site renders',
+        readZh(heroAfter.badge) === '測試徽章-changed',
+        JSON.stringify(heroAfter.badge));
+
+  /* THE SHAPE PROTECTION, in the form it has to take now. The old assertion
+     was "stays a plain string"; these fields are per-language maps, so the
+     equivalent danger is a save that writes zh and silently drops en - the
+     finding 47 failure, which cost six product pages their English. */
+  check('saving one language does NOT destroy the other',
+        heroAfter.badge && heroAfter.badge.en === (heroBefore.badge || {}).en &&
+        Boolean(heroAfter.badge.en),
+        JSON.stringify(heroAfter.badge));
+
+  /* And it must not have quietly written to the dead collection either. */
+  const deadHome = await db.collection('homepage').findOne({ _id: 'homepage' });
+  check('CONTROL: the dead `homepage` collection was not written to',
+        deadHome && deadHome.hero_title === '測試標題',
+        JSON.stringify(deadHome && deadHome.hero_title));
 
   /* The four content screens are the ones that edit a page tree rather than a
      collection, so prove one of them actually reached its data. */

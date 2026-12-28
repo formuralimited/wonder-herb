@@ -484,5 +484,69 @@ check('a faq-accordion tree that also carries a FAQPage is refused', /also carri
 check('a tree with no sections still renders a valid document',
       /^<!doctype html>/i.test(renderPage({ slug: 'empty', path: 'empty.html', sections: [] }, PRIMARY, data, {})));
 
+/* ------------------------------------------------------------------------
+   AN ADMIN SCREEN MUST EDIT SOMETHING THE SITE RENDERS.
+
+   The "Homepage text" screen edited the `homepage` collection - notice_badge,
+   hero_title, cta_1 and seven more - and saved happily for weeks. Nothing
+   renders that collection: the homepage became a page tree at Phase 9 and its
+   text moved into the tree's sections. data/homepage.json is what the OLD
+   client-side index.html read, and is now dead.
+
+   The client could have retyped the headline, saved, published, and watched
+   the site not change, with every screen reporting success. Same family as
+   finding 52: honest components, no error anywhere, nothing reaching anyone.
+
+   So: the field the screen edits must change the page, and the collection it
+   used to edit must be shown not to. The second half is the negative control
+   and is the half that would have caught this. */
+{
+  const fs2 = require('fs');
+  const pathMod = require('path');
+  const treeFile = pathMod.join(__dirname, '..', 'data', 'pages', 'index.json');
+
+  if (!fs2.existsSync(treeFile)) {
+    check('the homepage tree exists to check', false, treeFile);
+  } else {
+    const homeTree = JSON.parse(fs2.readFileSync(treeFile, 'utf8'));
+    const realData = {
+      products: JSON.parse(fs2.readFileSync(pathMod.join(__dirname, '..', 'data', 'products.json'), 'utf8')),
+      cases: JSON.parse(fs2.readFileSync(pathMod.join(__dirname, '..', 'data', 'cases.json'), 'utf8')),
+      faq: JSON.parse(fs2.readFileSync(pathMod.join(__dirname, '..', 'data', 'faq.json'), 'utf8')),
+      homepage: JSON.parse(fs2.readFileSync(pathMod.join(__dirname, '..', 'data', 'homepage.json'), 'utf8'))
+    };
+    const opts = {};
+    const before = renderPage(homeTree, PRIMARY, realData, opts);
+
+    /* What the screen edits now: section 0's heading, a per-language field. */
+    const edited = JSON.parse(JSON.stringify(homeTree));
+    const sec0 = edited.sections && edited.sections[0];
+    const MARK = 'ZZQQ-HOMEPAGE-SCREEN-MARKER';
+    check('the homepage tree has a section 0 for the screen to edit', Boolean(sec0),
+          sec0 ? (sec0.type || '?') : 'none');
+    if (sec0 && sec0.fields && sec0.fields.heading) {
+      sec0.fields.heading = Object.assign({}, sec0.fields.heading, { [PRIMARY]: MARK });
+      const after = renderPage(edited, PRIMARY, realData, opts);
+      check('editing the homepage headline CHANGES the rendered page',
+            after !== before && after.indexOf(MARK) !== -1,
+            after.indexOf(MARK) !== -1 ? 'marker is on the page' : 'MARKER ABSENT');
+    } else {
+      check('section 0 carries a per-language heading the screen can edit', false,
+            'no heading field');
+    }
+
+    /* NEGATIVE CONTROL - the bug itself. The old screen wrote here. */
+    const deadData = JSON.parse(JSON.stringify(realData));
+    let touched = 0;
+    for (const k of Object.keys(deadData.homepage)) {
+      if (typeof deadData.homepage[k] === 'string') { deadData.homepage[k] = MARK; touched++; }
+    }
+    const afterDead = renderPage(homeTree, PRIMARY, deadData, opts);
+    check('CONTROL: the `homepage` collection the old screen wrote renders NOTHING',
+          afterDead === before && afterDead.indexOf(MARK) === -1,
+          touched + ' field(s) replaced, page byte-identical: ' + (afterDead === before));
+  }
+}
+
 console.log('\n' + (fail ? '=== ' + fail + ' CHECK(S) FAILED ===' : '=== ALL CHECKS PASSED ==='));
 process.exit(fail ? 1 : 0);

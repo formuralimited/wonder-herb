@@ -387,58 +387,148 @@ function Faq({ may, say }) {
 }
 
 /* ---------------------------------------------------------------- homepage */
+/* THIS SCREEN USED TO EDIT NOTHING.
+ *
+ * It read the `homepage` collection - notice_badge, hero_title, cta_1 and
+ * seven more - and saved happily. No page renders that collection. The
+ * homepage was migrated to a page tree at Phase 9, and its text moved into
+ * the tree's own sections; `data/homepage.json` is what the OLD client-side
+ * index.html used and is now dead data.
+ *
+ * Proved rather than assumed: rendering index.json with hero_title,
+ * notice_badge and cta_1 all replaced by markers produces output BYTE
+ * IDENTICAL to rendering it untouched, and no marker appears anywhere in the
+ * page. The client could have retyped the headline, saved, published, and
+ * watched the site not change, with every screen reporting success.
+ *
+ * So it now edits the real thing: section 0 of the `index` tree, the hero,
+ * the same way the four content modules edit their sections. Those fields
+ * ARE per-language maps, so this screen has a content-language switch - the
+ * old one had none, because plain strings have no language to switch.
+ */
+const HOME_SOURCE = { slug: 'index', section: 0 };
+
+/* Human labels. The old screen printed the raw key - a client reading
+   "headingAccent" has to guess, and `notice_badge` named a thing that is not
+   on the page at all. Only fields the hero actually has are listed; one that
+   is absent from the tree is skipped rather than invented. */
+const HOME_FIELDS = [
+  ['badge',         'Badge above the headline'],
+  ['heading',       'Headline'],
+  ['headingAccent', 'Headline accent (the coloured part)'],
+  ['headingLine2',  'Headline, second line'],
+  ['body',          'Intro paragraph']
+];
+
 function Homepage({ may, say }) {
-  const [doc, setDoc] = useState(null);
+  const [tree, setTree] = useState(null);
+  const [fields, setFields] = useState(null);
+  const [stats, setStats] = useState([]);
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [lang, setContentLang] = useState(PRIMARY);
   const editable = may('homepage', 'edit');
 
-  useEffect(() => {
-    api.listOf('homepage').then(setDoc).catch(e => setError(e.message));
-  }, []);
+  const load = () => {
+    api.loadPage(HOME_SOURCE.slug)
+      .then(t => {
+        setTree(t);
+        const sec = (t.sections || [])[HOME_SOURCE.section] || {};
+        setFields({ ...(sec.fields || {}) });
+        setStats(((sec.fields && sec.fields.stats) || []).map(x => ({ ...x })));
+        setDirty(false);
+      })
+      .catch(e => setError(e.message));
+  };
+  useEffect(load, []);
+
+  const edit = (key, value) => {
+    setFields(f => ({ ...f, [key]: setLang(f[key], lang, value) }));
+    setDirty(true);
+  };
+  const editStat = (i, key, value) => {
+    const next = stats.slice();
+    next[i] = { ...next[i], [key]: setLang(next[i][key], lang, value) };
+    setStats(next); setDirty(true);
+  };
 
   const save = async () => {
     setBusy(true);
-    try { await api.saveList('homepage', doc); setDirty(false);
-          say('Saved the homepage text. Goes live when you publish.'); }
-    catch (e) { say(e.message); }
+    try {
+      /* The WHOLE tree goes back with only this section's fields replaced, so
+         the save cannot drop a field it never showed (finding 25). */
+      const next = { ...tree, sections: (tree.sections || []).slice() };
+      const sec = { ...next.sections[HOME_SOURCE.section] };
+      sec.fields = { ...sec.fields, ...fields, stats: stats };
+      next.sections[HOME_SOURCE.section] = sec;
+      const r = await api.savePage(HOME_SOURCE.slug, next);
+      setTree({ ...next, updatedAt: r.updatedAt });
+      setDirty(false);
+      say('Saved the homepage text.');
+    } catch (err) {
+      if (api.isConflict(err)) {
+        say('Someone else changed the homepage since you opened it. Reloading their version — your change was not saved.');
+        load();
+      } else say(err.message);
+    }
     setBusy(false);
   };
 
-  if (error) return <Err e={error} />;
-  if (!doc) return <Loading />;
+  if (error) return (
+    <div style={{ maxWidth: 820 }}>
+      <Head title="Homepage text" sub="The headline block on the home page" />
+      <div style={{ ...s.panel, padding: 20, fontSize: 13.5 }}>
+        <div style={{ color: c.danger, marginBottom: 6 }}>{String(error)}</div>
+        <div style={{ color: c.muted }}>
+          This screen edits the <code>index</code> page. If that page is not in the
+          database, seed it with <code>npm run seed</code>.
+        </div>
+      </div>
+    </div>
+  );
+  if (!fields) return <Loading />;
 
-  const fields = Object.keys(doc).filter(k => k !== '_id' && k !== 'updatedAt');
+  const present = HOME_FIELDS.filter(([k]) => k in fields);
 
   return (
-    <div style={{ maxWidth: 760 }}>
-      <Head title="Homepage text" sub={fields.length + ' fields'}
+    <div style={{ maxWidth: 820 }}>
+      <Head title="Homepage text" sub="The headline block on the home page"
         right={editable && <SaveBar dirty={dirty} onSave={save} busy={busy} />} />
       <div style={{ ...s.panel, padding: 16 }}>
-        {fields.map(k => {
-          const v = doc[k];
-          const plain = typeof v === 'string' || (v && typeof v === 'object' && !Array.isArray(v));
-          if (!plain) return null;
-          return (
-            <div key={k} style={{ marginBottom: 14 }}>
-              <label style={s.label}>{k}</label>
-              {/* Homepage fields are PLAIN STRINGS, not language maps. Writing
-                  them through setLang turned "康草堂 Wonder Herb…" into
-                  { zh: "…" } on save - a silent schema change to all ten
-                  fields. Keep whatever shape the value already had. */}
-              <textarea style={{ ...s.input, minHeight: 56 }} disabled={!editable}
-                value={readLang(v, PRIMARY)}
-                onChange={e => {
-                  const next = (v && typeof v === 'object')
-                    ? setLang(v, PRIMARY, e.target.value)
-                    : e.target.value;
-                  setDoc({ ...doc, [k]: next });
-                  setDirty(true);
-                }} />
-            </div>
-          );
-        })}
+        <div style={{ marginBottom: 14 }}>
+          <label style={s.label}>Content language</label>
+          <select value={lang} onChange={e => setContentLang(e.target.value)}
+                  style={{ ...s.input, width: 'auto' }}>
+            <option value="zh">中文</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+
+        {present.map(([k, label]) => (
+          <div key={k} style={{ marginBottom: 14 }}>
+            <label style={s.label}>{label}</label>
+            <textarea style={{ ...s.input, minHeight: 56 }} disabled={!editable}
+              value={readLang(fields[k], lang)}
+              onChange={e => edit(k, e.target.value)} />
+          </div>
+        ))}
+
+        {stats.length > 0 && (
+          <div style={{ marginTop: 18 }}>
+            <label style={s.label}>Figures under the headline</label>
+            {stats.map((st, i) => (
+              <div key={i} style={{ display: 'flex', gap: 10, marginBottom: 8 }}>
+                <input style={{ ...s.input, flex: '0 0 140px' }} disabled={!editable}
+                  placeholder="Figure" value={readLang(st.number, lang)}
+                  onChange={e => editStat(i, 'number', e.target.value)} />
+                <input style={{ ...s.input, flex: 1 }} disabled={!editable}
+                  placeholder="What it means" value={readLang(st.label, lang)}
+                  onChange={e => editStat(i, 'label', e.target.value)} />
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -73,3 +73,6 @@ public/assets/
 # Likewise the compiled admin (`npm run editor:build && cp -r editor/dist
 # public/admin`). Build output, never a source - editor/ is the source.
 public/admin/
+public/robots.txt
+public/sitemap.xml
+public/llms.txt

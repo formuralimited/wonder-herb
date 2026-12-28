@@ -127,6 +127,19 @@
 # the safe direction for THIS directory to fail in.
 !/editor
 
+# THE FILES CRAWLERS ASK FOR BY NAME. They were tracked in git, and absent
+# from this list, so they were never uploaded and /robots.txt, /sitemap.xml
+# and /llms.txt all answered 404 on the live site. sitemap.xml in particular
+# advertises 45 /en/ URLs - it is the thing that tells Google those pages
+# exist, and it was the one file telling nobody anything.
+#
+# Copied into public/ by the build command, because only public/ is served as
+# static files; left here they would fall through to the render function,
+# which has no handler for them.
+!/robots.txt
+!/sitemap.xml
+!/llms.txt
+
 # The empty directory Vercel's build step requires once a buildCommand exists.
 # See public/.gitkeep for why it is empty and must stay that way.
 !/public

@@ -27,6 +27,23 @@
  * are deployed assets that change with the code, not with an edit.
  */
 const { PAGE_COLLECTIONS, COLLECTIONS } = require('./db');
+const { PRIMARY } = require('../renderer/i18n');
+
+/* WHICH LANGUAGES HAVE URLS OF THEIR OWN. Read from renderer/render.js so
+   there is one list, not two that drift - but read LAZILY: render.js pulls in
+   React, and this module is loaded by every request including /api/health,
+   which has no business paying for a renderer it will not use.
+
+   Falls back to the primary language alone if the renderer cannot be loaded,
+   which is the same conservative direction the page handler takes: serve less,
+   never serve a language we cannot actually render. */
+let LANGS_CACHE = null;
+function langsInScope() {
+  if (LANGS_CACHE) return LANGS_CACHE;
+  try { LANGS_CACHE = require('../renderer/render').LANGS_IN_SCOPE || [PRIMARY]; }
+  catch (e) { LANGS_CACHE = [PRIMARY]; }
+  return LANGS_CACHE;
+}
 const { stripId, forSite, pageForSite, PUBLISHABLE } = require('./projections');
 
 /* The content a section's `source:` resolves against, in the shape
@@ -72,12 +89,38 @@ async function liveSlugs(db) {
  * host. Both are handled here rather than at the route, so the mapping has one
  * definition. */
 async function treeForPath(db, pathname) {
-  const want = String(pathname || '/').replace(/^\/+/, '');
+  let want = String(pathname || '/').replace(/^\/+/, '');
+
+  /* THE LANGUAGE IS IN THE PATH, because that is what the page itself says.
+   *
+   * head.js builds every non-primary URL as `/<lang>/<file>` (pagePath), and
+   * each page publishes that in its own <link rel="alternate" hreflang>. The
+   * language switcher in assets/site.js does not invent a URL - it follows
+   * the alternate the page declares. So does Google.
+   *
+   * Serving English only at `?lang=en` therefore broke three things at once
+   * and looked like one: the switcher answered "Cannot GET /en/", every
+   * hreflang pointed at a 404, and sitemap.xml advertised 45 URLs that did
+   * not exist. The page was right about where its English lives; the server
+   * was the thing that disagreed.
+   *
+   * ONLY LANGS_IN_SCOPE. A prefix for a language nobody renders would serve
+   * the Chinese fallback at a URL the site never declares - duplicate content
+   * under a language label that is a lie - so /de/ stays a 404 until German
+   * is actually rendered and advertised. */
+  let lang = PRIMARY;
+  const slash = want.indexOf('/');
+  const head = slash === -1 ? want : want.slice(0, slash);
+  if (head && head !== PRIMARY && langsInScope().indexOf(head) !== -1) {
+    lang = head;
+    want = slash === -1 ? '' : want.slice(slash + 1);
+  }
+
   const file = want === '' ? 'index.html' : want;
   if (!/\.html$/i.test(file)) return null;          /* assets are not pages */
 
   const doc = await db.collection(PAGE_COLLECTIONS.pages).findOne({ path: file });
-  return doc ? pageForSite(doc) : null;
+  return doc ? { tree: pageForSite(doc), lang: lang } : null;
 }
 
 /* What a cache purge has to name: the URL of every page, not its slug. */

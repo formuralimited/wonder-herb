@@ -201,14 +201,19 @@ async function liveHandler(req, res, next) {
   try { pathname = decodeURIComponent(req.path); } catch (e) { return next(); }
 
   const db = await connect();
-  const tree = await liveSite.treeForPath(db, pathname);
-  if (!tree) return next();                 /* not a page - let static serve it */
+  const found = await liveSite.treeForPath(db, pathname);
+  if (!found) return next();                /* not a page - let static serve it */
+  const tree = found.tree;
 
   let renderer;
   try { renderer = require('../renderer/render'); }
   catch (err) { return next(); }            /* no bundle: fall back to the file */
 
-  const lang = String(req.query.lang || 'zh');
+  /* The path decides the language, because the path is what the page's own
+     hreflang advertises (see treeForPath). ?lang= still overrides, for a
+     preview of a language that has no URL of its own yet - but it is the
+     exception now, not the mechanism. */
+  const lang = String(req.query.lang || found.lang);
   const data = await liveSite.liveData(db);
   const assets = tree.assets || {};
   const html = renderer.renderPage(tree, lang, data, {

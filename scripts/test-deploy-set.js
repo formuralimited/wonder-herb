@@ -165,6 +165,13 @@ const localhostRefs = editorFiles.filter(f => {
 check('no bare localhost address in the shipped admin',
       localhostRefs.length === 0,
       localhostRefs.length ? 'FOUND IN: ' + localhostRefs.join(', ') : 'same-origin');
+/* WHAT A CRAWLER ASKS FOR BY NAME. All three were tracked in git and missing
+   from the allow-list, so all three answered 404 on the live site - including
+   sitemap.xml, the file whose entire job is to tell Google which URLs exist. */
+['robots.txt', 'sitemap.xml', 'llms.txt'].forEach(f => {
+  check(f + ' ships - a crawler asks for it by name', shipped.has(f), 'included');
+});
+
 check('no .env file ships', ![...shipped].some(f => /(^|\/)\.env/.test(f)), 'excluded');
 check('no spreadsheet ships', ![...shipped].some(f => /\.xlsx$/i.test(f)), 'excluded');
 

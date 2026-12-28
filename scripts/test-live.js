@@ -53,9 +53,12 @@ const BUNDLE = path.join(__dirname, '..', 'renderer', '.build', 'sections.cjs');
   await db.collection('homepage').deleteMany({});
 
   /* A real tree, with its real path and real assets. */
-  const treeFile = path.join(__dirname, '..', 'data', 'pages', 'index.json');
-  const tree = JSON.parse(fs.readFileSync(treeFile, 'utf8'));
-  await db.collection(PAGE_COLLECTIONS.pages).insertOne(tree);
+  const pagesDir = path.join(__dirname, '..', 'data', 'pages');
+  const trees = fs.readdirSync(pagesDir).filter(f => f.endsWith('.json'))
+    .map(f => JSON.parse(fs.readFileSync(path.join(pagesDir, f), 'utf8')));
+  await db.collection(PAGE_COLLECTIONS.pages).insertMany(trees);
+  const tree = trees.find(t => t.path === 'index.html');
+  if (!tree) { console.log('\n  FAIL  data/pages has no index.html tree\n'); process.exit(1); }
 
   const server = app.listen(Number(process.env.PORT));
   await new Promise(r => server.once('listening', r));
@@ -100,6 +103,50 @@ const BUNDLE = path.join(__dirname, '..', 'renderer', '.build', 'sections.cjs');
   check('the browser is told not to', /max-age=0/.test(cc), cc);
   check('a stale copy is served while it re-renders',
     /stale-while-revalidate/.test(cc), cc);
+
+  console.log('\n=== English lives at the URL the page itself advertises ===\n');
+  /* The switcher does not invent a URL: it follows this page's own
+     <link rel="alternate" hreflang>. Serving English only at ?lang=en made
+     that link, every hreflang Google reads, and 45 sitemap entries point at
+     "Cannot GET /en/". So the assertion is that the ADVERTISED url works. */
+  const zhPage = await fetch(BASE + '/');
+  const zhHtml = await zhPage.text();
+  const altMatch = zhHtml.match(/<link rel="alternate" hreflang="en" href="([^"]+)"/);
+  check('the page advertises an English alternate', Boolean(altMatch),
+    altMatch ? altMatch[1] : 'none');
+
+  /* Take the PATH it advertises and ask this server for it. */
+  const altPath = altMatch ? new URL(altMatch[1]).pathname : '/en/';
+  const enRes = await fetch(BASE + altPath);
+  check('the advertised English URL answers 200', enRes.status === 200,
+    altPath + ' -> ' + enRes.status);
+  const enHtml = await enRes.text();
+  check('it was rendered on demand', enRes.headers.get('x-rendered') === 'on-demand');
+  check('and it is actually in English, not the Chinese fallback',
+    /<html[^>]+lang="en"/.test(enHtml),
+    (enHtml.match(/<html[^>]+lang="[^"]*"/) || ['?'])[0]);
+  check('while the unprefixed URL stays Chinese',
+    /<html[^>]+lang="zh/.test(zhHtml));
+
+  /* A content page too, not just the home page: its prefix wraps a filename
+     rather than an empty path, which is a different branch. */
+  const casePath = '/en/' + encodeURIComponent('典型病例.html');
+  const caseRes = await fetch(BASE + casePath);
+  check('an English content page answers 200', caseRes.status === 200,
+    String(caseRes.status));
+  check('it carries that page\'s purge tag, so one purge clears both languages',
+    (caseRes.headers.get('vercel-cache-tag') || '').includes('page-cases'),
+    String(caseRes.headers.get('vercel-cache-tag')));
+
+  /* NEGATIVE CONTROL. A prefix is not a free pass: a language the site does
+     not render must stay a 404, or we serve the Chinese fallback at a URL
+     labelled German - duplicate content under a lie. */
+  const de = await fetch(BASE + '/de/');
+  check('CONTROL: a language with no URLs of its own is still a 404',
+    de.status === 404, '/de/ -> ' + de.status);
+  const nonsense = await fetch(BASE + '/xx/');
+  check('CONTROL: a nonsense prefix is a 404', nonsense.status === 404,
+    '/xx/ -> ' + nonsense.status);
 
   console.log('\n=== the health check says whether publishing is wired up ===\n');
   /* The gap this closes: for a whole day production was healthy, rendering

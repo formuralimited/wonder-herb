@@ -100,8 +100,6 @@
 # The published CSS and the per-section behaviour files every page links.
 !/assets
 
-!/data
-
 # Runtime config: the CORS headers and the includeFiles rule for data/**.
 !/vercel.json
 
@@ -146,6 +144,17 @@
 !/data
 /data/*
 !/data/products.json
+
+# data/site.json ships because renderer/head.js READS IT AT MODULE LOAD, and
+# chrome.js and template.js read it too: it holds the chrome's media URLs, the
+# per-language chrome wording and the chat switch. Narrowing /data to keep the
+# stock file out took this with it, and the failure was total but silent in
+# exactly the way the fallback was designed to be: `require('../renderer/render')`
+# threw, liveHandler caught it and called next(), express.static had no
+# committed file to serve on this deployment, and every page on the site
+# answered 404 while /api/health, /admin and the three hand-coded pages stayed
+# up. scripts/test-deploy-set.js now loads the renderer against this list.
+!/data/site.json
 
 # THE FILES CRAWLERS ASK FOR BY NAME. They were tracked in git, and absent
 # from this list, so they were never uploaded and /robots.txt, /sitemap.xml

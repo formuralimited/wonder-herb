@@ -195,10 +195,61 @@ check('data/products.json ships - product.html reads it',
    not ship by being adjacent to one that should. */
 check('data/inventory.csv does NOT ship - it carries stock levels and stock value',
       !shipped.has('data/inventory.csv'), 'excluded');
-const dataFiles = [...shipped].filter(f => f.startsWith('data/'));
+const DATA_MAY_SHIP = ['data/products.json', 'data/site.json'];
+const dataFiles = [...shipped].filter(f => f.startsWith('data/')).sort();
 check('...and nothing else from data/ slipped in with it',
-      dataFiles.length === 1 && dataFiles[0] === 'data/products.json',
+      dataFiles.length === DATA_MAY_SHIP.length &&
+      dataFiles.every(f => DATA_MAY_SHIP.indexOf(f) !== -1),
       dataFiles.join(', ') || 'none');
+
+/* AND THE RENDERER ACTUALLY LOADS AGAINST THIS LIST.
+ *
+ * Every check above reads require() calls. renderer/head.js does not require
+ * data/site.json - it readFileSync's it, at module load - so narrowing /data
+ * to keep the stock file out dropped it and no check above noticed. The
+ * failure was total and silent: require('../renderer/render') threw,
+ * liveHandler caught it and fell through to a committed file that does not
+ * exist on this deployment, and EVERY page on the site answered 404 while
+ * /api/health, /admin and the three hand-coded pages stayed up.
+ *
+ * So this one loads it for real, in a tree holding the shipped files and
+ * nothing else. It is the only check here that would have caught a data file
+ * read rather than required - and the only one that catches the next one. */
+function stagedTree() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wh-load-'));
+  for (const f of shipped) {
+    const src = path.join(ROOT, f);
+    if (!fs.existsSync(src) || fs.statSync(src).isDirectory()) continue;
+    const dest = path.join(tmp, f);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(src, dest);
+  }
+  /* The sections bundle is gitignored - the build command makes it on Vercel
+     exactly as `npm run sections:build` makes it here. */
+  const bundle = 'renderer/.build/sections.cjs';
+  if (fs.existsSync(path.join(ROOT, bundle))) {
+    fs.mkdirSync(path.join(tmp, 'renderer/.build'), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, bundle), path.join(tmp, bundle));
+  }
+  /* node_modules is not in the deploy set either: Vercel installs it. */
+  try {
+    fs.symlinkSync(path.join(ROOT, 'node_modules'),
+                   path.join(tmp, 'node_modules'), 'junction');
+  } catch (e) { /* fall back to the real thing below */ }
+  return tmp;
+}
+const staged = stagedTree();
+let loadErr = '';
+try {
+  execFileSync(process.execPath, ['-e', "require('./renderer/render.js')"],
+    { cwd: staged, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+} catch (e) {
+  const lines = String(e.stderr || e.message).split('\n').map(l => l.trim()).filter(Boolean);
+  loadErr = lines.find(l => /Error|ENOENT|Cannot find/.test(l)) || lines[0] || 'failed';
+}
+fs.rmSync(staged, { recursive: true, force: true });
+check('the renderer LOADS in a tree holding only the shipped files',
+      loadErr === '', loadErr || 'loaded');
 
 check('no .env file ships', ![...shipped].some(f => /(^|\/)\.env/.test(f)), 'excluded');
 check('no spreadsheet ships', ![...shipped].some(f => /\.xlsx$/i.test(f)), 'excluded');

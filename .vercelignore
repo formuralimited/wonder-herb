@@ -127,6 +127,26 @@
 # the safe direction for THIS directory to fail in.
 !/editor
 
+# THE THREE HAND-CODED PAGES. Not migrated to trees (out of Phase 9 scope by
+# decision), so the render function does not know them and they 404'd - while
+# the nav on every page links to the cart and the account page. A visitor
+# clicking the cart icon got a bare "Cannot GET".
+#
+# data/products.json goes with them: product.html reads it, and it is the
+# gated public export - no stock, no reorder point, no stock value, because
+# productForSite strips them.
+#
+# data/inventory.csv DELIBERATELY DOES NOT SHIP. It carries on-hand
+# quantities, reorder points and stock value per SKU - the exact fields the
+# published product data strips. The pages ask the API for stock first and
+# only fall back to that file, so on this deployment they never need it.
+!/product.html
+!/購物車.html
+!/account.html
+!/data
+/data/*
+!/data/products.json
+
 # THE FILES CRAWLERS ASK FOR BY NAME. They were tracked in git, and absent
 # from this list, so they were never uploaded and /robots.txt, /sitemap.xml
 # and /llms.txt all answered 404 on the live site. sitemap.xml in particular

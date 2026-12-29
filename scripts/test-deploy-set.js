@@ -48,9 +48,14 @@ function deploySet() {
   });
   fs.copyFileSync(path.join(ROOT, '.vercelignore'), path.join(tmp, '.gitignore'));
   execFileSync('git', ['init', '-q', '.'], { cwd: tmp });
-  const shipped = execFileSync('git', ['ls-files', '-o', '--exclude-standard'],
+  /* -z, like the ls-files above it. WITHOUT it git applies core.quotepath and
+     hands back "\350\263\274\347\211\251\350\273\212.html" for a CJK name - so every
+     path on this site that is not ASCII arrived here escaped, and any
+     assertion naming one could only ever fail. Most of this site's pages have
+     CJK names: the gate was blind to them until a check finally named one. */
+  const shipped = execFileSync('git', ['ls-files', '-o', '--exclude-standard', '-z'],
     { cwd: tmp, encoding: 'utf8' })
-    .split('\n').filter(f => f && f !== '.gitignore');
+    .split('\0').filter(f => f && f !== '.gitignore');
   fs.rmSync(tmp, { recursive: true, force: true });
   return new Set(shipped.map(f => f.replace(/\\/g, '/')));
 }
@@ -171,6 +176,29 @@ check('no bare localhost address in the shipped admin',
 ['robots.txt', 'sitemap.xml', 'llms.txt'].forEach(f => {
   check(f + ' ships - a crawler asks for it by name', shipped.has(f), 'included');
 });
+
+/* THE THREE HAND-CODED PAGES, which the nav links to on every page. */
+['product.html', '\u8cfc\u7269\u8eca.html', 'account.html'].forEach(f => {
+  check(f + ' ships - the nav links to it', shipped.has(f), 'included');
+});
+check('data/products.json ships - product.html reads it',
+      shipped.has('data/products.json'), 'included');
+
+/* AND THE STOCK FILE MUST NOT. data/inventory.csv carries on-hand quantities,
+   reorder points and stock value per SKU - the exact fields productForSite
+   strips from published product data. Publishing it would reverse a boundary
+   the code enforces everywhere else. The pages read stock from the API and
+   only fall back to this file, so they do not need it here.
+
+   Named rather than relied on: the allow-list now un-ignores /data to let
+   products.json through, and the next file dropped in that directory must
+   not ship by being adjacent to one that should. */
+check('data/inventory.csv does NOT ship - it carries stock levels and stock value',
+      !shipped.has('data/inventory.csv'), 'excluded');
+const dataFiles = [...shipped].filter(f => f.startsWith('data/'));
+check('...and nothing else from data/ slipped in with it',
+      dataFiles.length === 1 && dataFiles[0] === 'data/products.json',
+      dataFiles.join(', ') || 'none');
 
 check('no .env file ships', ![...shipped].some(f => /(^|\/)\.env/.test(f)), 'excluded');
 check('no spreadsheet ships', ![...shipped].some(f => /\.xlsx$/i.test(f)), 'excluded');

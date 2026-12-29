@@ -3037,15 +3037,23 @@
   function whApiBase() {
     if (window.WH_API_BASE) return window.WH_API_BASE;
     var host = location.hostname;
-    // Only a local machine looks for a local API; the published site never does.
+    // A local machine looks for a local API on its own port.
     if (host === 'localhost' || host === '127.0.0.1' || host === '') return 'http://localhost:4000';
-    return null;
+    // Anywhere else: the SAME ORIGIN. The deployed site serves /api itself, so
+    // the page can read stock from the database instead of from a published
+    // copy of data/inventory.csv - which carries on-hand quantities, reorder
+    // points and stock value, the fields the published product data strips on
+    // purpose. '' is a real answer here, not "no API": null means no API, and
+    // the two callers below test for null, not falsiness.
+    // On a host with no /api (a plain static copy) the fetch 404s and
+    // whFetchFirst falls through to the file, exactly as before.
+    return '';
   }
 
   function whInventorySources() {
     var base = whApiBase();
     var list = [];
-    if (base) list.push(base + '/api/inventory.csv');
+    if (base !== null) list.push(base + '/api/inventory.csv');
     list.push('./data/inventory.csv');
     return list;
   }
@@ -3056,7 +3064,7 @@
 
   function whLoadApiProducts() {
     var base = whApiBase();
-    if (!base) return Promise.resolve();
+    if (base === null) return Promise.resolve();
     return fetch(base + '/api/cms?type=products', { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .catch(function () { return null; })

@@ -16,7 +16,7 @@
 import React, { useState, useEffect } from 'react';
 import * as api from './api.js';
 import { c, s } from './tokens.js';
-import { LangPicker } from './screens.jsx';
+import { LangPicker, liveWording } from './screens.jsx';
 
 const PRIMARY = 'zh';
 const readLang = (v, lang) => {
@@ -108,7 +108,7 @@ function ContentList({ moduleId, may, say }) {
       const r = await api.savePage(src.slug, next);
       setTree({ ...next, updatedAt: r.updatedAt });
       setDirty(false);
-      say('Saved ' + items.length + ' item(s). Goes live when you publish.');
+      say('Saved ' + items.length + ' item(s). ' + liveWording(r));
     } catch (err) {
       if (api.isConflict(err)) {
         say('Someone else changed this page since you opened it. Reloading their version — your change was not saved.');
@@ -146,7 +146,7 @@ function ContentList({ moduleId, may, say }) {
       <Head title={src.title} sub={src.sub + ' · ' + items.length + ' item(s)'}
         right={editable && (
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            {dirty && <span style={{ color: c.warn, fontSize: 12.5 }}>Goes live when you publish</span>}
+            {dirty && <span style={{ color: c.warn, fontSize: 12.5 }}>Not saved yet</span>}
             <button onClick={add} className="wh-btn" style={s.btn}>Add item</button>
             <button onClick={save} disabled={!dirty || busy}
                     className="wh-btn-primary" style={{ ...s.btn, ...s.btnPrimary, opacity: dirty ? 1 : .5 }}>

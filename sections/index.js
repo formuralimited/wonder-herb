@@ -29,6 +29,7 @@ import * as Callout from './Callout.jsx';
 import * as CardGrid from './CardGrid.jsx';
 import * as MapEmbed from './MapEmbed.jsx';
 import * as CaseList from './CaseList.jsx';
+import * as EnquiryForm from './EnquiryForm.jsx';
 
 export const registry = {
   'page-header': PageHeader,
@@ -45,7 +46,8 @@ export const registry = {
   'callout': Callout,
   'card-grid': CardGrid,
   'map-embed': MapEmbed,
-  'case-list': CaseList
+  'case-list': CaseList,
+  'enquiry-form': EnquiryForm
 };
 
 /* { type: Component } — the shape the renderer wants. */

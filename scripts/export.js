@@ -133,7 +133,8 @@ function writePages(trees) {
    function that returns HTML to a stranger. A second copy of a rule that
    strips an email address out of public output does not stay in step with the
    first - it drifts, and you find out when the address is on a page. */
-const { stripId, forSite, pageForSite, productForSite } = require('../server/projections');
+const { stripId, forSite, pageForSite, productForSite,
+        publishedList } = require('../server/projections');
 
 /* A TEST DATABASE MAY NOT BE EXPORTED INTO data/.
  *
@@ -185,9 +186,14 @@ if (TEST_DB.test(DB_NAME)) {
   }
 
   let changed = 0;
-  changed += writeIfChanged('cases.json', JSON.stringify(cases.map(forSite), null, 2) + '\n');
-  changed += writeIfChanged('products.json', JSON.stringify(products.map(productForSite), null, 2) + '\n');
-  changed += writeIfChanged('faq.json', JSON.stringify(faq.map(forSite), null, 2) + '\n');
+  /* publishedList, not a map of the projection: it DROPS what is not for the
+     public as well as projecting it. For products that means an unlisted one -
+     a product somebody has started in the admin and not yet put on the site -
+     never reaches data/products.json. The on-demand renderer applies the same
+     function (server/live.js); that is the point of it being one function. */
+  changed += writeIfChanged('cases.json', JSON.stringify(publishedList('cases', cases), null, 2) + '\n');
+  changed += writeIfChanged('products.json', JSON.stringify(publishedList('products', products), null, 2) + '\n');
+  changed += writeIfChanged('faq.json', JSON.stringify(publishedList('faq', faq), null, 2) + '\n');
   changed += writeIfChanged('homepage.json', JSON.stringify(forSite(homepage), null, 2) + '\n');
   // the CSV is built from the raw products - stock IS its content
   changed += writeIfChanged('inventory.csv', buildInventoryCsv(products));

@@ -93,6 +93,13 @@ length, image load counts, JSON-LD blocks, `<h1>` count and failed requests.
 | 46 | **The homepage tree was not in MongoDB.** `data/pages/index.json` existed with no database document, so the homepage could not be edited in the admin or Puck, and `export` printed an orphan warning every run | Medium - contradicts finding 41’s rule (the database is the source of truth for a page tree) for the single most important page. Found only because the English migration writes to Mongo and the homepage silently got none of it | **FIXED 2 Nov 2026 at P14-T1.** Inserted, content byte-identical - `npm run export` reported 0 files changed afterwards |
 | 47 | **`unit` was marked structural, so an editor save would have destroyed its English.** `editor/lang.js` `STRUCTURAL` listed it among hrefs, icons and image URLs. It is display copy (“/ 500粒膠囊 (標準裝)”), not a unit symbol | Medium - latent until the field became per-language, then the first save in Puck would have collapsed `{zh, en}` back to a string on all six product pages. **The second time this exact mistake was made**: `number` came off the same list at P9 for the same reason | **FIXED 2 Nov 2026 at P14-T1.** Removed from `STRUCTURAL`; both removals now recorded beside the list. Caught by `test:editor:lang`’s finding-25 round trip |
 | 48 | **Hard-coded Chinese aria-labels inside section components.** `ProductGrid` (`产品列表`, `关闭`) and `Gallery` (`产品缩略图`) - literal strings in the source, not fields | Low-medium - would have stayed Chinese in every language the site ever adds, and only a screen-reader user would have met them. No gate reads the text inside an element; a rule about per-language FIELDS cannot catch a string that was never made one | **FIXED 2 Nov 2026 at P14-T1.** Per-language defaults in the component, overridable by a tree field |
+| 49 | A media URL written in code, where the repoint scanner does not look (third of its kind) | Medium | **FIXED** - see the finding |
+| 50 | The hero's 3D models take 3.5s; the homepage shows the product photo until they arrive | Medium | **FIXED** at P10 |
+| 51 | A repoint script stamped `updatedBy` into published data | Medium - staff PII in `data/` | **FIXED** |
+| 52 | **The cache tag rode on a header Vercel does not read, so every purge did nothing** | **CRITICAL for publishing** | **FIXED 19 Dec 2026**; `scripts/test-live.js` asserts `Vercel-Cache-Tag` by name |
+| 53 | **The Inventory screen's "+ in" button took stock OUT**: it sent a movement type the stock engine did not know, and the engine treated anything unknown as a sale | **HIGH - silent, and in the opposite direction from the one intended** | **FIXED 30 Dec 2026**; `scripts/test-enquiry.js`, `"+ in" ADDS to the count` and `CONTROL: a movement nobody defined is REFUSED`, plus the same two through the real buttons in `scripts/test-admin.js` |
+| 54 | **A stock change never cleared the website's cache**, so a sold-out product went on being offered for up to a year | **HIGH - invisible while the site was built from files** | **FIXED 30 Dec 2026**; `server/index.js` purges on `/api/stock/:sku/adjust`, reported in `cache`; asserted in `scripts/test-enquiry.js` |
+| 55 | **`req.ip` behind Vercel is Vercel**: every visitor in the world shared one address, so the login throttle's per-address lock could have been used to lock everyone out of the admin from anywhere | **HIGH - security, a denial of service anyone could trigger** | **FIXED 30 Dec 2026**; `server/index.js clientIp()` reads `x-vercel-forwarded-for`, which the platform sets and a client cannot forge |
 
 ---
 
@@ -2994,3 +3001,108 @@ correctly say nothing about whether a **change** reaches a visitor. Those are di
 and they need different checks. This is the third failure in this phase invisible from the
 repository, after the missing deploy allow-list entries and `STATIC_BUILD_NO_OUT_DIR`, and it is
 the reason a post-deploy health check is owed: every one of them looked fine from inside the repo.
+
+
+---
+
+## Finding 53 — the Inventory screen's "+ in" button took stock OUT
+
+**Severity: HIGH. Found 30 Dec 2026, while adding "Add New" to Inventory. FIXED the same day.**
+
+`server/stock.js applyMovement` understood two movement types and guessed at everything else:
+
+```js
+if (type === 'correction') nextStock = qty;          // a recount
+else if (type === 'receive') nextStock = current + qty;
+else nextStock = max(0, current - qty);              // ← anything else at all
+```
+
+The Inventory screen's **"+ in"** button sent `'restock'`. Nothing in the codebase has ever defined
+that word. It fell to the `else`, and the button labelled **in** removed the typed quantity from
+the shelf count, returned 200, wrote a movement into the ledger under its own wrong name, and the
+screen said "Stock updated".
+
+**What it cost.** Every restock entered through the admin halved its own effect and then some:
+receive 10, lose 10. A product restocked to 20 would read 0 and `applyMovement` would flip its
+`status` to `Out of Stock` — so the public site would refuse to sell something that was sitting in
+the room. In the other direction the ledger, which exists to be the record of where a count came
+from, recorded the opposite of what happened.
+
+**Why nothing caught it.** The suite tested `receive` and `sale` — the words the *server* uses.
+Nothing tested the word the *client* sends, because no test went through the button. That is the
+gap between "the function is correct" and "the feature works", and it is the same gap as finding
+23: 產品介紹 passed SEO, fidelity and the visual diff with every control dead.
+
+**Fixed in both halves, which is the point.** The screen now sends `receive`, a word the engine
+defines. And the engine refuses an unknown movement (`err.status = 400`) instead of guessing —
+`MOVEMENTS` in `server/stock.js` names all six. A default that quietly does *something* is worse
+than one that stops, because the damage is silent and in the opposite direction from the one
+intended.
+
+**Gated:** `scripts/test-enquiry.js` — `"+ in" ADDS to the count`, `"- out" takes away from it`,
+`"restock" means stock came IN, not out`, and `CONTROL: a movement nobody defined is REFUSED, not
+guessed at`. Negative control run: putting the `else` branch back fails two checks.
+`scripts/test-admin.js` asserts the same arithmetic through the real buttons in a browser.
+
+---
+
+## Finding 54 — a stock change never cleared the website's cache
+
+**Severity: HIGH. Found 30 Dec 2026, alongside finding 53. FIXED the same day.**
+
+`applyMovement` rewrites a product's `status` — `In Stock`, `Out of Stock`, `Pre-order` — and that
+status is rendered into every product card and buy panel as `data-status`, which the cart reads in
+order to refuse a sale. So a stock movement changes public HTML.
+
+`POST /api/stock/:sku/adjust` did not purge. Pages are held at the edge for a year
+(`s-maxage=31536000`) and cleared by tag on write, so the site would have gone on offering a
+sold-out product — and refusing one that had just arrived — until something unrelated happened to
+clear that page.
+
+**Why it was invisible.** It was *correct* until 19 Dec 2026. While the site was built from files,
+a publish rebuilt everything and the stock change rode along; the admin even said so ("It reaches
+the website at the next publish"). On-demand rendering removed the rebuild and nothing went back
+over the write paths to ask which of them had been relying on it. Finding 52 is the same shape: a
+component that was right, in an arrangement that had changed underneath it.
+
+**Fixed:** the route purges `tagsForWrite('content')` and reports the outcome in `cache`, like
+every other write. Skipped for an unlisted product, where nothing public changed — reported as
+`not on the website` rather than silently.
+
+**Gated:** `scripts/test-enquiry.js` — `a stock change reports what it did to the website cache`
+and `...and says plainly when nothing public changed`.
+
+---
+
+## Finding 55 — `req.ip` behind Vercel is Vercel, so every visitor shared one address
+
+**Severity: HIGH (security). Found 30 Dec 2026, while adding a rate limit to the public enquiry
+form. FIXED the same day.**
+
+`server/index.js` read the client address as `req.ip`. That is whoever opened the TCP connection.
+Hosted on Vercel, that is always Vercel: every visitor on earth arrives from a handful of edge
+addresses, and without `trust proxy` Express reports one of those.
+
+The login throttle (P11-T3) locks **by address as well as by account**. On one shared address that
+means **five failed logins from anyone, anywhere, locks every person out of the admin** — no email
+address needed, no account targeted, repeatable indefinitely. A denial of service with no
+privilege required.
+
+It would also have broken the enquiry form the moment it shipped: the per-address gap between
+enquiries would have refused every visitor after the first one of the day.
+
+**The obvious fix is the wrong one.** `app.set('trust proxy', true)` makes Express believe
+`x-forwarded-for`, which any client can set to anything. That converts the problem into a worse
+one: an attacker gets a fresh "address" per request and defeats both limits silently, while the
+code looks fixed.
+
+`clientIp()` reads **`x-vercel-forwarded-for`**, which the platform sets from the real connection
+and a client cannot forge, and falls back to the socket address when not hosted. It returns `''`
+when there is nothing trustworthy, and both callers treat `''` as *no address* rather than as a key
+— so unknown origins are never grouped together into one shared bucket, which is the bug again in
+miniature.
+
+**Not yet gated**, and written down as NOT GATED rather than claimed: asserting it needs a request
+carrying a forged `x-forwarded-for` against a server that believes the Vercel header, which is a
+P11-T3 test. The protection today is that `clientIp()` is the only reader of an address in the
+codebase.

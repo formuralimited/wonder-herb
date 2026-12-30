@@ -895,10 +895,76 @@ Object.keys(FIDELITY).forEach(type => {
   });
 });
 
-const unmapped = Object.keys(registry).filter(t => !(t in FIDELITY));
-check('every registered section has a fidelity map', unmapped.length === 0,
-      unmapped.length ? 'UNMAPPED: ' + unmapped.join(', ') : Object.keys(registry).length + '/' +
-      Object.keys(registry).length + ' mapped');
+/* ------------------------------------------------------------------------
+ * SECTIONS WITH NO LIVE MARKUP BEHIND THEM.
+ *
+ * Fifteen of the sixteen are rebuilt from blocks that exist on 康草堂's pages,
+ * which is what makes a fidelity map possible: there is something to be
+ * faithful TO. The enquiry form is not - the live site has no form anywhere,
+ * so there is no block to fingerprint and a fidelity entry would have to be
+ * invented, which is worse than none.
+ *
+ * It does NOT get waived into silence. A section here must say why it has no
+ * source, and must then pass a different check that is just as hard to fake:
+ * EVERY CLASS IT EMITS IS DEFINED IN A STYLESHEET THAT SHIPS. That is the
+ * real failure mode for new markup - a class name that nothing styles renders
+ * as unstyled text and looks, in a screenshot, like a page that lost its CSS.
+ * The sheets are named per section so a typo cannot be covered by some other
+ * page's rules.
+ * ------------------------------------------------------------------------ */
+const NO_LIVE_SOURCE = {
+  'enquiry-form': {
+    why: 'the live site has no form on any page; this is new markup, written to ' +
+         'the contact page\'s own vocabulary rather than copied from it',
+    sheets: ['assets/enquiry-form.css', 'assets/page-contact.css'],
+    props: {
+      title: '查詢表格', subtitle: '歡迎查詢', nameLabel: '稱呼',
+      contactLabel: '聯絡方式', contactHint: '電話或電郵', messageLabel: '查詢內容',
+      submitLabel: '提交查詢', sendingLabel: '提交中…', successText: '多謝',
+      privacyNote: '請勿填寫病歷', fallbackText: '需要 JavaScript',
+      fallbackPhone: '+852 2757 3112', fallbackEmail: 'info@wonder-herb.com'
+    }
+  }
+};
+
+console.log('\n=== sections with no live markup: every class they emit is styled ===\n');
+Object.entries(NO_LIVE_SOURCE).forEach(([type, spec]) => {
+  console.log('  ' + type + ' — ' + spec.why);
+  const css = spec.sheets.map(f => {
+    const full = path.join(ROOT, f);
+    return fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : '';
+  }).join('\n');
+  check(type + ': its stylesheets exist', css.length > 0, spec.sheets.join(', '));
+
+  const html = render(components[type], spec.props);
+  const classes = [...fingerprint(new JSDOM('<body>' + html + '</body>').window.document.body)]
+    .filter(t => t.charAt(0) === '.');
+  /* A class is "styled" if it appears as a selector anywhere in the sheets -
+     on its own, or qualified by a tag or another class. */
+  const unstyled = classes.filter(cls => {
+    const name = cls.slice(1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return !new RegExp('\\.' + name + '(?![\\w-])').test(css);
+  });
+  check(type + ': every class it emits is defined in one of them',
+        unstyled.length === 0,
+        unstyled.length ? 'UNSTYLED: ' + unstyled.join(', ')
+                        : classes.length + ' class(es), all styled');
+});
+
+/* The list cannot rot: an entry for a section nobody registers any more is a
+   waiver protecting nothing, and would hide the next section that needs one. */
+const ghosts = Object.keys(NO_LIVE_SOURCE).filter(t => !(t in registry));
+check('nothing is excused that is no longer a section', ghosts.length === 0,
+      ghosts.length ? 'NOT REGISTERED: ' + ghosts.join(', ') : 'none');
+
+const unmapped = Object.keys(registry)
+  .filter(t => !(t in FIDELITY) && !(t in NO_LIVE_SOURCE));
+check('every registered section has a fidelity map, or a recorded reason it cannot',
+      unmapped.length === 0,
+      unmapped.length ? 'UNMAPPED: ' + unmapped.join(', ')
+                      : Object.keys(FIDELITY).length + ' mapped, ' +
+                        Object.keys(NO_LIVE_SOURCE).length + ' new, of ' +
+                        Object.keys(registry).length);
 
 console.log('\n' + (fail ? '=== ' + fail + ' CHECK(S) FAILED ===' : '=== ALL CHECKS PASSED ==='));
 process.exit(fail ? 1 : 0);

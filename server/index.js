@@ -166,9 +166,47 @@ function protectLangMaps(existing, incoming) {
   return { items, merges };
 }
 
+/* `err.status` is honoured, so a route can refuse bad input from deep inside
+   a helper without that helper having to know about Express. Without it every
+   refusal arrived as a 500 - "something broke here", when the truth was
+   "that is not a thing you can ask for", and the admin showed the wrong one
+   to the person who could have fixed it. */
+/* WHO SENT THIS REQUEST, when the request did not come to us directly.
+ *
+ * `req.ip` is the address of whatever opened the TCP connection. Hosted on
+ * Vercel that is always Vercel: every visitor in the world arrives from the
+ * same handful of edge addresses. Two things rode on that and both were
+ * wrong:
+ *
+ *   the login throttle (P11-T3) locks by address as well as by account, so
+ *   one person failing five logins would have locked EVERY person out of the
+ *   admin - and anyone could do it deliberately, from anywhere, without
+ *   knowing a single email address;
+ *
+ *   the enquiry form's rate limit would have refused every visitor after the
+ *   first one of the day.
+ *
+ * `x-vercel-forwarded-for` is set by the platform from the real connection
+ * and is NOT the client-supplied `x-forwarded-for`, which anybody can put
+ * anything in - which is also why `app.set('trust proxy', true)` is the wrong
+ * fix here: it would believe the spoofable one and hand an attacker a
+ * different "address" per request, defeating both limits silently.
+ *
+ * Returns '' when there is nothing trustworthy, and both callers treat '' as
+ * "no address" rather than as a key, so an unknown origin is never grouped
+ * together with other unknown origins. */
+function clientIp(req) {
+  const vercel = String(req.headers['x-vercel-forwarded-for'] || '').split(',')[0].trim();
+  if (vercel) return vercel;
+  /* Not hosted: the connection really is the visitor's. */
+  const direct = String(req.ip || req.connection && req.connection.remoteAddress || '').trim();
+  return direct;
+}
+
 const asyncRoute = fn => (req, res) => fn(req, res).catch(err => {
-  console.error(err);
-  res.status(500).json({ error: err.message });
+  const status = Number(err && err.status) || 500;
+  if (status >= 500) console.error(err);
+  res.status(status).json({ error: err.message });
 });
 
 /* ---------------------------------------------------------------- health */
@@ -355,6 +393,21 @@ app.post('/api/cms', asyncRoute(async (req, res) => {
   res.json(body);
 }));
 
+/* One line in the trail the dashboard shows. There were two copies of this
+   insert before a third route needed it; it is a function now so a later
+   caller cannot write an entry in a shape the reader does not understand.
+   Never throws: failing to log must not fail the thing being logged. */
+async function recordActivity(db, by, module, text) {
+  await db.collection(COLLECTIONS.activity).insertOne({
+    at: new Date().toISOString(),
+    module: String(module || 'other'),
+    text: String(text || '').slice(0, 500),
+    by: by,
+    pos: -Date.now(),
+    updatedAt: new Date()
+  }).catch(() => {});
+}
+
 /* ---------------------------------------------------------------- activity
    The dashboard's "Recent changes" trail. Append-only and capped, so it is a
    history rather than something the editor can silently rewrite. */
@@ -460,12 +513,14 @@ app.get('/api/enquiries', asyncRoute(async (req, res) => {
   res.json(await adminData.enquiries(db, req.query.limit));
 }));
 
-/* The endpoint the public contact form will post to (Phase 15). Unauthenticated
-   by necessity - a visitor has no account - so it stores a name, a contact and
-   a message and nothing else, and is never exported. */
+/* The endpoint the public contact form posts to. Unauthenticated by necessity
+   - a visitor has no account - so it stores a name, a contact and a message
+   and nothing else, and is never exported.
+   The IP goes in only so the limits in addEnquiry have something to space
+   requests by; it is hashed there and the address itself is never stored. */
 app.post('/api/enquiries', asyncRoute(async (req, res) => {
   const db = await connect();
-  const out = await adminData.addEnquiry(db, req.body || {});
+  const out = await adminData.addEnquiry(db, req.body || {}, { ip: clientIp(req) });
   res.status(out.ok ? 200 : 400).json(out);
 }));
 
@@ -483,6 +538,111 @@ app.put('/api/settings', asyncRoute(async (req, res) => {
 }));
 
 
+/* ------------------------------------------------------------ new product
+ *
+ * ONE INSERT, NOT A WHOLE-LIST SAVE. The admin's existing save path is
+ * POST /api/cms?type=products, which writes the entire catalogue over the top
+ * of itself (writeList above renames a temporary collection into place). That
+ * is right for editing six rows in a table and wrong for ADDING one: two
+ * people who each open the admin, add a product and save would each send a
+ * list that does not contain the other's, and the second save would delete the
+ * first person's product without either of them seeing anything go wrong.
+ * Same reasoning as /api/stock/:sku/adjust above, same shape.
+ *
+ * A NEW PRODUCT IS NOT ON THE WEBSITE YET (`listed: false`). It has a SKU and
+ * a name and usually nothing else - no photograph, no description, often no
+ * price - and the product grid renders whatever the catalogue holds. With
+ * on-demand rendering, publishing is not a step someone takes later; it is
+ * the next visitor. So the switch starts off and the admin shows it as a
+ * checkbox on the row. server/projections.js is where that is enforced, for
+ * both publishers at once.
+ */
+app.post('/api/products', asyncRoute(async (req, res) => {
+  const actor = await requireCan(req, res, 'products', 'edit');
+  if (!actor) return;
+  const db = await connect();
+  const body = req.body || {};
+
+  /* A product IS its SKU on this site (findings 19, 23): the cart, the stock
+     ledger and the detail pages all bind to it, and nothing binds to the
+     database id. So it is the one field that cannot be blank, and it cannot
+     collide - compared case-insensitively, because "wh-psp-500" and
+     "WH-PSP-500" are the same box on a shelf and only one of them would ever
+     match the cart. */
+  const sku = String(body.sku || '').trim();
+  if (!sku) return res.status(400).json({ error: 'A product needs a SKU. It is what the cart, the stock ledger and the detail pages use to find it.' });
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(sku)) {
+    return res.status(400).json({ error: 'A SKU may use letters, numbers, dots, dashes and underscores only — no spaces.' });
+  }
+  const clash = await db.collection(COLLECTIONS.products)
+    .findOne({ sku: { $regex: '^' + sku.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', $options: 'i' } });
+  if (clash) return res.status(409).json({ error: 'There is already a product with the SKU ' + clash.sku + '.' });
+
+  /* The name arrives as a per-language object, like every other text field on
+     this site (non-negotiable 6). A plain string is accepted and stored as the
+     primary language rather than refused, which is the same rescue
+     protectLangMaps performs on the list save. */
+  const title = (body.title && typeof body.title === 'object')
+    ? body.title : { [PRIMARY_LANG]: String(body.title || '').trim() };
+  if (!String(title[PRIMARY_LANG] || '').trim()) {
+    return res.status(400).json({ error: 'A product needs a name in ' + PRIMARY_LANG + '.' });
+  }
+
+  /* Highest id and highest pos, so the new row sorts last and its id does not
+     collide with one already in use. */
+  const [lastId] = await db.collection(COLLECTIONS.products)
+    .find({}, { projection: { id: 1 } }).sort({ id: -1 }).limit(1).toArray();
+  const [lastPos] = await db.collection(COLLECTIONS.products)
+    .find({}, { projection: { pos: 1 } }).sort({ pos: -1 }).limit(1).toArray();
+
+  const doc = normalise('products', {
+    id: (lastId && parseInt(lastId.id, 10) || 0) + 1,
+    sku: sku,
+    title: title,
+    price: body.price === undefined || body.price === '' ? undefined : String(body.price),
+    status: String(body.status || 'Out of Stock'),
+    cat: body.cat ? String(body.cat) : undefined,
+    image: body.image ? String(body.image) : undefined,
+    link: body.link ? String(body.link) : undefined,
+    desc: body.desc && typeof body.desc === 'object' ? body.desc : undefined,
+    stock: body.stock,
+    reorder: body.reorder,
+    /* Always false on creation, whatever the caller sent. Letting a client
+       ask for `listed: true` here would let the Add dialog publish a product
+       in the same request that creates it - which is the thing this field
+       exists to prevent. Ticking the box is a separate, deliberate save. */
+    listed: false
+  });
+  Object.keys(doc).forEach(k => doc[k] === undefined && delete doc[k]);
+  doc.pos = (lastPos && typeof lastPos.pos === 'number' ? lastPos.pos : -1) + 1;
+  doc.updatedAt = new Date();
+
+  await db.collection(COLLECTIONS.products).insertOne(doc);
+  await ensureIndexes(db);
+
+  /* An opening quantity is a stock MOVEMENT, not a field written straight
+     into the product: it goes through the same ledger as every other change,
+     so the first entry in a product's stock history is how it got there. */
+  let opening = null;
+  const qty = Math.max(0, parseInt(body.openingStock, 10) || 0);
+  if (qty > 0) {
+    opening = await stock.applyMovement(db, {
+      sku: sku, type: 'receive', qty: qty,
+      note: 'Opening stock', by: actor.user.email
+    });
+  }
+
+  await recordActivity(db, actor.user.email, 'products',
+    'Added product ' + sku + (qty ? ' with ' + qty + ' in stock' : ''));
+
+  /* NO CACHE PURGE. The product is not listed, so no public page changed -
+     purging would be a lie told to the CDN and would cost a re-render of
+     every page for nothing. The save that ticks "Show on the website" goes
+     through /api/cms, which purges. */
+  const saved = await db.collection(COLLECTIONS.products).findOne({ sku: sku });
+  res.json({ success: true, product: stripId(saved), opening: opening });
+}));
+
 /* ---------------------------------------------------------------- stock
    One atomic update per movement, so two people adjusting the same product
    at once cannot overwrite each other the way a whole-list save would. */
@@ -499,8 +659,31 @@ app.post('/api/stock/:sku/adjust', asyncRoute(async (req, res) => {
     sku: sku, type: type, qty: qty, note: note, by: actor.user.email
   });
   if (!result) return res.status(404).json({ error: 'No product with SKU ' + sku });
+
+  /* A STOCK CHANGE IS A PUBLIC CHANGE, and this route was not clearing the
+     cache for it. applyMovement rewrites the product's `status` - In Stock,
+     Out of Stock, Pre-order - and that status is rendered into every card and
+     buy panel as data-status, which the cart reads to refuse a sale. Pages
+     are cached at the edge for a year and purged on write, so without this
+     the website would have gone on offering a sold-out product, and refusing
+     one that had just arrived, until something unrelated happened to clear
+     the page. It was invisible while the site was built from files, because
+     then a publish rebuilt everything.
+
+     Skipped for a product that is not on the website: nothing public changed,
+     and purging the whole site to no purpose costs a re-render of every page.
+     A failed purge is NOT a failed movement - the count is correct in the
+     database - so it is reported rather than thrown, the same as everywhere
+     else that writes. */
+  const product = await db.collection(COLLECTIONS.products).findOne({ sku: sku });
+  let cache = 'not on the website';
+  if (!product || product.listed !== false) {
+    const purged = await purge.purge(purge.tagsForWrite('content'));
+    cache = purged.ok ? (purged.skipped || 'cleared') : 'NOT CLEARED: ' + purged.error;
+  }
+
   res.json({ success: true, before: result.before, after: result.after,
-             status: result.status, movement: result.movement });
+             status: result.status, movement: result.movement, cache: cache });
 }));
 
 /* ---------------------------------------------------------------- accounts
@@ -636,7 +819,7 @@ app.post('/api/auth/login', asyncRoute(async (req, res) => {
 
   const email = auth.cleanEmail(req.body.email);
   const password = String(req.body.password || '');
-  const ip = req.ip || '';
+  const ip = clientIp(req);
 
   /* Read-only: a blocked attempt must not extend its own lock, or a bot could
      hold an account out indefinitely without ever sending a password. */

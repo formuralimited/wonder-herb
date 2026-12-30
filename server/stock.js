@@ -10,16 +10,50 @@ const { COLLECTIONS, normalise } = require('./db');
    read the same figure and one of them is lost.
 
    Returns null when there is no product with that SKU. */
+/* THE THREE THINGS A MOVEMENT CAN BE, named once.
+ *
+ * `else` used to mean "take it off the shelf", so ANY word that was not
+ * 'correction' or 'receive' silently subtracted. The Inventory screen's
+ * "+ in" button sent 'restock' - a word nothing here has ever understood -
+ * and so the button labelled "in" took stock OUT, by exactly the amount the
+ * person typed, reporting success. Nothing failed, nothing logged, and the
+ * ledger recorded the movement under its own wrong name.
+ *
+ * An unknown type is now refused rather than guessed at. That is the whole
+ * lesson of findings 12 and 23 applied to a write: a default that quietly
+ * does SOMETHING is worse than one that stops, because the damage is silent
+ * and in the opposite direction from the one intended. */
+const MOVEMENTS = {
+  receive:    'in',      // stock arrived
+  restock:    'in',      // the admin's word for the same thing
+  correction: 'set',     // a recount: the number IS this
+  sale:       'out',     // sold
+  waste:      'out',     // damaged, expired, written off
+  return:     'in'       // came back
+};
+
+function movementDirection(type) {
+  return MOVEMENTS[String(type || '').toLowerCase()] || null;
+}
+
 async function applyMovement(db, opts) {
   const sku = String(opts.sku || '');
   const type = String(opts.type || 'correction');
   const qty = Math.max(0, parseInt(opts.qty, 10) || 0);
   const note = String(opts.note || '').trim();
 
+  const dir = movementDirection(type);
+  if (!dir) {
+    const err = new Error('Unknown stock movement "' + type + '". Use one of: ' +
+      Object.keys(MOVEMENTS).join(', ') + '.');
+    err.status = 400;
+    throw err;
+  }
+
   const current = { $ifNull: ['$stock', 0] };
   let nextStock;
-  if (type === 'correction') nextStock = { $literal: qty };
-  else if (type === 'receive') nextStock = { $add: [current, qty] };
+  if (dir === 'set') nextStock = { $literal: qty };
+  else if (dir === 'in') nextStock = { $add: [current, qty] };
   else nextStock = { $max: [0, { $subtract: [current, qty] }] };   // never negative
 
   // A pre-order product is meant to sell with an empty shelf, so it keeps
@@ -47,8 +81,8 @@ async function applyMovement(db, opts) {
   // result from it gives exactly what was stored.
   const before = parseInt(product.stock, 10) || 0;
   let after;
-  if (type === 'correction') after = qty;
-  else if (type === 'receive') after = before + qty;
+  if (dir === 'set') after = qty;
+  else if (dir === 'in') after = before + qty;
   else after = Math.max(0, before - qty);
   const status = /^pre/i.test(product.status || '')
     ? 'Pre-order'
@@ -78,4 +112,4 @@ async function isTracked(db, sku) {
   return !!p && p.stock !== undefined && p.stock !== null && p.stock !== '';
 }
 
-module.exports = { applyMovement, isTracked };
+module.exports = { applyMovement, isTracked, movementDirection, MOVEMENTS };

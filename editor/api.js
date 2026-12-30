@@ -135,6 +135,16 @@ export const activity = (limit) => call('/api/activity' + (limit ? '?limit=' + l
 export const publishState = () => call('/api/publish/state');
 export const publishNow   = () => call('/api/publish', 'POST', {});
 
+/* ADDING a product is one insert, not a whole-list save, for the same reason
+   stock is: two people who each add a product and save the list would each
+   send a catalogue that does not contain the other's, and the second save
+   would delete the first person's work silently. See POST /api/products.
+
+   The product it creates is NOT on the website yet (`listed: false`), so a
+   half-filled new row cannot publish itself - with on-demand rendering there
+   is no build to wait behind. */
+export const addProduct = body => call('/api/products', 'POST', body);
+
 /* Stock moves one SKU at a time, atomically, so two people adjusting the same
    product cannot overwrite each other the way a whole-list save would. */
 export const adjustStock = (sku, body) =>

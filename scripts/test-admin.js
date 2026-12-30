@@ -218,6 +218,126 @@ const ROOT = path.join(__dirname, '..');
   check('and it SURVIVES a reload, so the round trip is real', shown > 0,
         shown ? 'the saved title is on screen' : 'NOT shown after reload');
 
+  /* ------------------------------------------------- adding a product --- */
+  /* Driven through the dialog rather than by calling the endpoint, because
+     the endpoint already has its own suite (scripts/test-enquiry.js). What is
+     unproven until something clicks the button is the half in between: that
+     the button opens a dialog, that the dialog sends what was typed, and that
+     the new row appears without a reload. */
+  console.log('\n=== adding a product from the admin ===\n');
+
+  await page.click('button:has-text("Add product")');
+  await page.waitForSelector('[role="dialog"]', { timeout: 10000 });
+  await page.fill('[role="dialog"] input[placeholder="WH-XXX-000"]', 'TEST-ADDED');
+  const dialogInputs = page.locator('[role="dialog"] form input');
+  await dialogInputs.nth(1).fill('新增測試產品');       // name
+  await dialogInputs.nth(2).fill('999.00');            // price
+  await dialogInputs.nth(3).fill('5');                 // opening stock
+  await page.click('[role="dialog"] button:has-text("Add product")');
+  await page.waitForSelector('[role="dialog"]', { state: 'detached', timeout: 10000 });
+
+  const added = await db.collection(COLLECTIONS.products).findOne({ sku: 'TEST-ADDED' });
+  check('the dialog creates the product in the database',
+        !!added && readZh(added.title) === '新增測試產品', added ? added.sku : 'not found');
+  check('...with the opening stock it was given', added && added.stock === 5,
+        added ? 'stock ' + added.stock : '-');
+  check('...and it is NOT on the website until someone says so',
+        added && added.listed === false, 'listed: false');
+  check('...and the new row is on screen without a reload',
+        (await page.locator('td:has-text("TEST-ADDED")').count()) > 0, 'row present');
+
+  /* A SKU already in use is the mistake somebody will actually make, and the
+     refusal has to arrive where they are looking - in the dialog, with what
+     they typed still in it - not as a toast that takes the form with it. */
+  await page.click('button:has-text("Add product")');
+  await page.waitForSelector('[role="dialog"]', { timeout: 10000 });
+  await page.fill('[role="dialog"] input[placeholder="WH-XXX-000"]', 'TEST-ADDED');
+  await page.locator('[role="dialog"] form input').nth(1).fill('重複的編號');
+  await page.click('[role="dialog"] button:has-text("Add product")');
+  await page.waitForTimeout(1200);
+  const stillOpen = await page.locator('[role="dialog"]').count();
+  const dialogText = stillOpen ? await page.locator('[role="dialog"]').innerText() : '';
+  check('a SKU already in use is refused IN the dialog',
+        stillOpen > 0 && /already a product/i.test(dialogText),
+        stillOpen ? dialogText.replace(/\s+/g, ' ').slice(-80) : 'dialog closed');
+  check('...with what they typed still there, to correct',
+        (await page.locator('[role="dialog"] input[placeholder="WH-XXX-000"]').inputValue()) === 'TEST-ADDED',
+        'SKU kept');
+  check('...and no second product was created',
+        (await db.collection(COLLECTIONS.products).countDocuments({ sku: 'TEST-ADDED' })) === 1,
+        'still 1');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('[role="dialog"]', { state: 'detached', timeout: 5000 });
+
+  /* The switch that puts it on the site. The whole point of `listed` is that
+     this is a separate, deliberate act - so it has to actually work. */
+  await page.locator('tr:has-text("TEST-ADDED") input[type="checkbox"]').check();
+  await page.click('button:has-text("Save")');
+  await page.waitForTimeout(1500);
+  const published = await db.collection(COLLECTIONS.products).findOne({ sku: 'TEST-ADDED' });
+  check('ticking "On site" and saving puts it on the website',
+        published && published.listed === true, 'listed: ' + (published && published.listed));
+  check('CONTROL: the products that were already there stayed on the site',
+        (await db.collection(COLLECTIONS.products).findOne({ sku: 'TEST-AAA' })).listed !== false,
+        'TEST-AAA still listed');
+
+  /* -------------------------------------------------------- enquiries --- */
+  /* THE OTHER END OF THE FORM. scripts/test-enquiry.js proves a visitor can
+     send one and that it reaches the database. This proves the client can
+     READ it - which is the half that makes the feature worth having, and the
+     half that was missing: the screen and the endpoint existed for months
+     with no form anywhere on the site to feed them.
+     The fixture is written straight to the collection rather than posted,
+     because the rate limit would refuse a second one and this suite is not
+     the place to test that. No real customer data: an invented name and a
+     question about opening hours. */
+  console.log('\n=== enquiries: what a visitor sent reaches the client ===\n');
+  await db.collection('enquiries').deleteMany({});
+  await db.collection('enquiries').insertOne({
+    at: new Date(), name: '測試訪客', contact: 'visitor@example.com',
+    message: '請問門市幾點開門？', handled: false
+  });
+
+  await page.click('nav button:has-text("查詢")');
+  await page.waitForTimeout(1200);
+  const enqText = await page.locator('main').innerText();
+  check('the enquiry is on the screen, with the message as it was typed',
+        enqText.indexOf('請問門市幾點開門？') !== -1, 'message shown');
+  check('...and who to reply to', enqText.indexOf('visitor@example.com') !== -1, 'contact shown');
+  check('...and when it arrived', /20\d\d|\d{1,2}[\/:]/.test(enqText), 'timestamp shown');
+
+  await db.collection('enquiries').deleteMany({});
+
+  /* ------------------------------------------------ inventory, both ways - */
+  /* The bug this is here for: "+ in" sent a movement type the stock engine
+     did not know, and the engine treated anything it did not know as a sale -
+     so the button labelled "in" took stock OUT and said it had worked. The
+     check is the ARITHMETIC, in both directions, through the real buttons. */
+  console.log('\n=== inventory: the buttons move stock the way they are labelled ===\n');
+
+  await page.click('nav button:has-text("庫存")');
+  await page.waitForSelector('text=TEST-AAA', { timeout: 20000 });
+  const stockOf = async sku =>
+    (await db.collection(COLLECTIONS.products).findOne({ sku: sku })).stock;
+
+  const startStock = await stockOf('TEST-AAA');
+  const row = page.locator('tr:has-text("TEST-AAA")');
+  await row.locator('input').first().fill('3');
+  await row.locator('button:has-text("+ in")').click();
+  await page.waitForTimeout(1500);
+  check('"+ in" ADDS to the count', (await stockOf('TEST-AAA')) === startStock + 3,
+        startStock + ' + 3 = ' + (await stockOf('TEST-AAA')));
+
+  await row.locator('input').first().fill('2');
+  await row.locator('button:has-text("− out")').click();
+  await page.waitForTimeout(1500);
+  check('"− out" takes away from it', (await stockOf('TEST-AAA')) === startStock + 1,
+        'now ' + (await stockOf('TEST-AAA')));
+
+  check('a product that is not on the website is shown, and labelled as such',
+        (await page.locator('tr:has-text("TEST-ADDED")').count()) > 0,
+        'stock is stock either way');
+
   /* ---------------------------------------------------- admin language -- */
   /* The segmented 中 / EN control. Asserted by EFFECT - which label leads in
      the nav - rather than by the button looking pressed, because a toggle
@@ -414,12 +534,15 @@ const ROOT = path.join(__dirname, '..');
   check('and the API refuses it even with the nav bypassed',
         direct.status === 403 || direct.status === 401, 'status ' + direct.status);
 
-  /* The deliberate wrong-password attempt above makes the browser log a 401.
-     That is the control WORKING, so it is excluded by name rather than by
-     loosening the check to "some errors are fine". */
-  const unexpected = errors.filter(e => !/401|Unauthorized/i.test(e));
+  /* Two of these are controls WORKING, and each is excluded BY ITS STATUS
+     rather than by loosening the check to "some errors are fine":
+       401  the deliberate wrong-password attempt above;
+       409  the deliberate duplicate-SKU attempt, which the Add product
+            dialog is supposed to refuse and show in place.
+     Anything else in the console is still a failure. */
+  const unexpected = errors.filter(e => !/401|Unauthorized/i.test(e) && !/\b409\b|Conflict/i.test(e));
   check('no unexpected errors in the browser console', unexpected.length === 0,
-        unexpected.length ? unexpected[0] : 'clean (the 401 from the wrong-password control is expected)');
+        unexpected.length ? unexpected[0] : 'clean (the 401 and 409 from the controls are expected)');
 
   await browser.close();
   vite.kill();

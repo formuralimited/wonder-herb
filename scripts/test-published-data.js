@@ -188,6 +188,15 @@ const EMAIL_ALLOW = [
   { files: /^scripts\/test-sections\.js$/,
     emails: ['info@wonder-herb.com'],
     why: 'fidelity fixture copying the live contact card' },
+  /* The enquiry form shows the company's own public address to a visitor
+     whose browser cannot run the form - the same address the chrome already
+     prints on every page. Two files name it: the migration that puts the
+     field in the database, and the suite that asserts it comes out in the
+     markup. Scoped to those two, like every entry here, so the next file to
+     write an address down still fails. */
+  { files: /^scripts\/(add-enquiry-section|test-enquiry)\.js$/,
+    emails: ['info@wonder-herb.com'],
+    why: 'the public contact address the enquiry form falls back to without JavaScript' },
   { files: /^package-lock\.json$/,
     emails: ['i@izs.me'],
     why: 'a third-party npm package author, published in that package\'s own metadata' }

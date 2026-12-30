@@ -50,10 +50,47 @@ function pageForSite(tree) {
   return rest;
 }
 
-/* A product additionally loses everything about stock. */
+/* A product additionally loses everything about stock, and `listed` - the
+   admin's own "is this on the website" switch, which is meaningless once a
+   product IS on the website, and is the filter below rather than a field. */
 function productForSite(product) {
-  const { stock, reorder, stockUpdated, ...rest } = forSite(product);
+  const { stock, reorder, stockUpdated, listed, ...rest } = forSite(product);
   return rest;
+}
+
+/* NOT EVERY ROW IN A COLLECTION IS FOR THE PUBLIC.
+ *
+ * The admin can now create a product (Products -> Add product, Inventory ->
+ * Add stock item), and a product that has just been created has a SKU and
+ * almost nothing else: no photo, no description, often no price. The product
+ * grid renders whatever data/products.json holds, so without this the act of
+ * starting a new product would publish a blank card to the catalogue
+ * immediately - on-demand rendering means "immediately" is literal.
+ *
+ * So a new product arrives with `listed: false` and is invisible to BOTH
+ * publishers until someone ticks "Show on the website". Stock, sales and the
+ * inventory report still see it, because it is a real product in the business
+ * sense - it is only the website that is waiting.
+ *
+ * `listed !== false`, not `listed === true`: the six products that existed
+ * before this field did carry no `listed` at all, and they are listed. A new
+ * field must never retroactively unpublish the catalogue. */
+function isPublishable(name, doc) {
+  if (name !== 'products') return true;
+  return !!doc && doc.listed !== false;
+}
+
+/* THE WHOLE JOB FOR ONE COLLECTION: drop what is not public, strip Mongo's
+   fields, then project. Both publishers call this rather than mapping the
+   projection themselves - the filter is the half that is easy to forget, and
+   forgetting it in one of the two is exactly the drift the comment at the top
+   of this file is about. */
+function publishedList(name, rows) {
+  const project = PUBLISHABLE[name];
+  if (!project) throw new Error('Not a publishable collection: ' + name);
+  return (Array.isArray(rows) ? rows : [])
+    .filter(doc => isPublishable(name, doc))
+    .map(doc => project(stripId(doc)));
 }
 
 /* The collections a publisher may read, and the projection each one takes.
@@ -65,4 +102,5 @@ const PUBLISHABLE = {
   faq: forSite
 };
 
-module.exports = { stripId, forSite, pageForSite, productForSite, PUBLISHABLE };
+module.exports = { stripId, forSite, pageForSite, productForSite,
+                   isPublishable, publishedList, PUBLISHABLE };

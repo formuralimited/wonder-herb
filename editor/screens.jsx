@@ -107,15 +107,173 @@ function useList(type) {
   return { rows, setRows: r => { setRows(r); setDirty(true); }, error, dirty, setDirty };
 }
 
+/* WHAT TO TELL SOMEONE AFTER A SAVE, decided by what the server reports.
+ *
+ * Pages render on demand now, so a content save reaches the public the moment
+ * the cache is cleared - and POST /api/cms clears it and says so in `cache`.
+ * Three outcomes, three different sentences, because they call for three
+ * different actions from the person reading them:
+ *
+ *   cleared              it is live; do nothing
+ *   skipped (not         it is saved, and the live site will not show it until
+ *   configured)          someone finishes setting up cache purging
+ *   NOT CLEARED: …       it is saved and the site is serving a stale page;
+ *                        that is a fault, and saying "done" would hide it
+ */
+export function liveWording(r) {
+  const cache = r && r.cache;
+  if (cache === 'cleared') return 'The website is showing it now.';
+  if (!cache) return 'Saved.';
+  if (String(cache).indexOf('NOT CLEARED') === 0) {
+    return 'Saved — but the website is still showing the old version (' +
+           String(cache).replace('NOT CLEARED: ', '') + ').';
+  }
+  return 'Saved. The website updates when cache clearing is switched on.';
+}
+
 function SaveBar({ dirty, onSave, busy, note }) {
   if (!dirty) return note ? <span style={{ color: c.muted, fontSize: 12.5 }}>{note}</span> : null;
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-      <span style={{ color: c.warn, fontSize: 12.5 }}>Goes live when you publish</span>
+      <span style={{ color: c.warn, fontSize: 12.5 }}>Not saved yet</span>
       <button onClick={onSave} disabled={busy} className="wh-btn-primary" style={{ ...s.btn, ...s.btnPrimary }}>
         {busy ? 'Saving…' : 'Save'}
       </button>
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------- modal */
+/* A dialog, because adding a product asks for several fields at once and a
+   row of empty inputs appearing in the table gives no way to cancel and no
+   way to tell "not filled in yet" from "deliberately blank".
+   Escape closes it, the backdrop closes it, and the first field takes focus -
+   the three things people try without being told. */
+function Modal({ title, children, onClose, footer, width }) {
+  useEffect(() => {
+    const onKey = e => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div onClick={onClose}
+         style={{ position: 'fixed', inset: 0, background: 'rgba(22,27,31,.42)',
+                  display: 'grid', placeItems: 'center', zIndex: 50, padding: 20 }}>
+      <div onClick={e => e.stopPropagation()} role="dialog" aria-modal="true"
+           className="wh-fade-fast"
+           style={{ ...s.panel, width: width || 520, maxWidth: '100%',
+                    maxHeight: '90vh', display: 'flex', flexDirection: 'column',
+                    boxShadow: '0 10px 40px rgba(0,0,0,.22)' }}>
+        <div style={{ ...s.panelHead, display: 'flex', alignItems: 'center' }}>
+          <span style={{ flex: 1 }}>{title}</span>
+          <button type="button" onClick={onClose} className="wh-btn"
+                  style={{ ...s.btn, ...s.btnQuiet, fontSize: 16, lineHeight: 1 }}
+                  aria-label="Close">&times;</button>
+        </div>
+        <div style={{ padding: 16, overflowY: 'auto' }}>{children}</div>
+        {footer && (
+          <div style={{ padding: '12px 16px', borderTop: '1px solid ' + c.lineSoft,
+                        display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const Field = ({ label, hint, children }) => (
+  <div style={{ marginBottom: 13 }}>
+    <label style={s.label}>{label}</label>
+    {children}
+    {hint && <div style={{ color: c.muted, fontSize: 11.5, marginTop: 3 }}>{hint}</div>}
+  </div>
+);
+
+/* ADD A PRODUCT.
+ *
+ * Shared by the Products screen and the Inventory screen, which want the same
+ * thing from two directions: Products is adding something to sell, Inventory
+ * is adding something to count. `mode` changes which fields lead and what the
+ * button says - not what gets created, because there is one catalogue and a
+ * second way to create a product would be a second definition of one.
+ *
+ * WHAT IT PROMISES, said on the dialog rather than in a comment nobody reads:
+ * the product is created but is NOT on the website until someone ticks "Show
+ * on the website". Nothing else in this admin can create something invisible,
+ * so the screen has to say so.
+ */
+function AddProduct({ mode, onClose, onAdded, say }) {
+  const inventory = mode === 'inventory';
+  const [f, setF] = useState({ sku: '', title: '', price: '', openingStock: inventory ? '0' : '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const set = (k, v) => setF(prev => ({ ...prev, [k]: v }));
+
+  const submit = async e => {
+    e.preventDefault();
+    setBusy(true); setError('');
+    try {
+      /* The title goes as a per-language object, never a bare string
+         (non-negotiable 6). The server would rescue a string into zh, but
+         relying on being rescued is not a design. */
+      const r = await api.addProduct({
+        sku: f.sku.trim(),
+        title: { [PRIMARY]: f.title.trim() },
+        price: f.price.trim(),
+        openingStock: f.openingStock
+      });
+      say('Added ' + r.product.sku + '. It is not on the website yet — tick "On site" when it is ready.');
+      onAdded(r.product);
+      onClose();
+    } catch (err) {
+      /* Shown IN the dialog, next to the fields that caused it, with what the
+         person typed still there. A toast would vanish and take the form with
+         it, and "there is already a product with that SKU" is the one message
+         they need while retyping the SKU. */
+      setError(err.message || 'Could not add it.');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title={inventory ? 'Add a stock item' : 'Add a product'} onClose={onClose}
+      footer={
+        <>
+          <button type="button" onClick={onClose} className="wh-btn" style={s.btn}>Cancel</button>
+          <button type="submit" form="wh-add-product" disabled={busy}
+                  className="wh-btn-primary" style={{ ...s.btn, ...s.btnPrimary }}>
+            {busy ? 'Adding…' : (inventory ? 'Add stock item' : 'Add product')}
+          </button>
+        </>
+      }>
+      <form id="wh-add-product" onSubmit={submit}>
+        <Field label="SKU" hint="The code this product is known by everywhere — the cart, the stock ledger and the website all use it. Letters, numbers, dots and dashes; no spaces. It cannot be changed here afterwards.">
+          <input style={{ ...s.input, fontFamily: 'ui-monospace, monospace' }} value={f.sku} autoFocus
+                 onChange={e => set('sku', e.target.value)} placeholder="WH-XXX-000" required />
+        </Field>
+        <Field label="Name (中文)" hint="The Chinese name. Other languages are added on the Products screen; until then the site shows this one.">
+          <input style={s.input} value={f.title} onChange={e => set('title', e.target.value)} required />
+        </Field>
+        <Field label="Price (HKD)" hint="Leave empty for a clinic-only product — the site then shows no price rather than showing zero.">
+          <input style={{ ...s.input, width: 160 }} value={f.price}
+                 onChange={e => set('price', e.target.value)} placeholder="3800.00" />
+        </Field>
+        <Field label="Opening stock" hint="How many you have right now. Recorded as a stock movement, so it shows in the ledger as where the count came from.">
+          <input style={{ ...s.input, width: 120 }} value={f.openingStock}
+                 onChange={e => set('openingStock', e.target.value)} placeholder="0" />
+        </Field>
+
+        {error && (
+          <div style={{ color: c.danger, fontSize: 13, marginBottom: 10 }}>{error}</div>
+        )}
+        <div style={{ ...s.panel, background: '#f0f7f4', borderColor: '#bfd8cf',
+                      padding: 11, fontSize: 12.5, color: '#17795c', lineHeight: 1.55 }}>
+          It will <strong>not appear on the website</strong> yet. Add the photo, the description and
+          the other languages on the Products screen, then tick <strong>On site</strong> and save.
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -227,6 +385,7 @@ function Products({ may, say }) {
      DELETED the field. Caught by scripts/test-admin.js, which is the whole
      reason that suite asserts against the database and not the screen. */
   const [lang, setContentLang] = useState(PRIMARY);
+  const [adding, setAdding] = useState(false);
   const editable = may('products', 'edit');
 
   const save = async () => {
@@ -234,10 +393,23 @@ function Products({ may, say }) {
     try {
       const r = await api.saveList('products', rows);
       setDirty(false);
-      say(r.notice ? r.notice : 'Saved ' + r.count + ' product(s). Goes live when you publish.');
+      /* WHAT THE SAVE ACTUALLY DID, from what the API reports - not a sentence
+         written once and left behind. This used to say "Goes live when you
+         publish", which was true of the static build and has not been true
+         since pages started rendering on demand: the save clears the website's
+         cache and the next visitor sees the change. Telling the client to
+         press Publish for something already live teaches them the button does
+         nothing. And when the purge FAILS the opposite is true and they need
+         to know, so the server's own `cache` field is what decides. */
+      say(r.notice ? r.notice : 'Saved ' + r.count + ' product(s). ' + liveWording(r));
     } catch (e) { say(e.message); }
     setBusy(false);
   };
+
+  /* A new product is appended locally AND is already in the database - the
+     insert happened server-side. Re-marking the list dirty here would be
+     wrong: nothing is unsaved. */
+  const added = p => { setRows(rows.concat([p])); setDirty(false); };
 
   const edit = (i, key, value) => {
     const next = rows.slice();
@@ -256,9 +428,16 @@ function Products({ may, say }) {
             <select value={lang} onChange={e => setContentLang(e.target.value)} style={{ ...s.input, width: 'auto' }}>
               <option value="zh">中文</option><option value="en">English</option>
             </select>
+            {editable && (
+              <button onClick={() => setAdding(true)} className="wh-btn" style={s.btn}>
+                + Add product
+              </button>
+            )}
             {editable && <SaveBar dirty={dirty} onSave={save} busy={busy} />}
           </div>
         } />
+      {adding && <AddProduct mode="products" say={say}
+                             onClose={() => setAdding(false)} onAdded={added} />}
       {lang !== PRIMARY && (
         <div style={{ ...s.panel, padding: 12, marginBottom: 14, fontSize: 13,
                       background: '#fdf8ea', borderColor: '#e4d7b0', color: c.warn }}>
@@ -270,6 +449,7 @@ function Products({ may, say }) {
           <thead><tr>
             <th style={s.th}>SKU</th><th style={s.th}>Title</th>
             <th style={s.th}>Price (HKD)</th><th style={s.th}>Status</th><th style={s.th}>Stock</th>
+            <th style={s.th}>On site</th>
           </tr></thead>
           <tbody>
             {rows.map((p, i) => (
@@ -291,6 +471,19 @@ function Products({ may, say }) {
                 </td>
                 <td style={{ ...s.td, color: c.muted }}>
                   {p.stock === undefined || p.stock === null ? '—' : p.stock}
+                </td>
+                {/* `listed !== false`, not `listed === true`: the products that
+                    existed before this field have no `listed` at all and they
+                    ARE on the site. Reading it the other way round would show
+                    the whole catalogue as hidden and, worse, save it that way. */}
+                <td style={s.td}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 7,
+                                  fontSize: 12.5, color: c.muted, cursor: editable ? 'pointer' : 'default' }}>
+                    <input type="checkbox" disabled={!editable}
+                      checked={p.listed !== false}
+                      onChange={e => edit(i, 'listed', e.target.checked)} />
+                    {p.listed === false ? 'Hidden' : 'Live'}
+                  </label>
                 </td>
               </tr>
             ))}
@@ -314,7 +507,7 @@ function Cases({ may, say }) {
   const save = async () => {
     setBusy(true);
     try { const r = await api.saveList('cases', rows); setDirty(false);
-          say('Saved ' + r.count + ' case(s). Goes live when you publish.'); }
+          say('Saved ' + r.count + ' case(s). ' + liveWording(r)); }
     catch (e) { say(e.message); }
     setBusy(false);
   };
@@ -385,7 +578,7 @@ function Faq({ may, say }) {
   const save = async () => {
     setBusy(true);
     try { const r = await api.saveList('faq', rows); setDirty(false);
-          say('Saved ' + r.count + ' question(s). Goes live when you publish.'); }
+          say('Saved ' + r.count + ' question(s). ' + liveWording(r)); }
     catch (e) { say(e.message); }
     setBusy(false);
   };
@@ -573,6 +766,7 @@ function Inventory({ may, say }) {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
+  const [adding, setAdding] = useState(false);
   const editable = may('inventory', 'edit');
 
   const load = () => api.listOf('products').then(r => setRows(Array.isArray(r) ? r : [])).catch(e => setError(e.message));
@@ -581,8 +775,18 @@ function Inventory({ may, say }) {
   const move = async (sku, type, qty) => {
     setBusy(sku);
     try {
-      await api.adjustStock(sku, { type, qty: Math.abs(Number(qty) || 0), note: 'Adjusted in the admin' });
-      say('Stock updated for ' + sku + '. It reaches the website at the next publish.');
+      const r = await api.adjustStock(sku, { type, qty: Math.abs(Number(qty) || 0), note: 'Adjusted in the admin' });
+      /* The NEW COUNT, read back from what the server stored, not a sentence
+         that assumes the arithmetic went the way the button was labelled. It
+         did not: "+ in" sent a movement type nothing understood and the
+         server's `else` branch took the stock OUT instead, silently. Showing
+         the resulting number is what makes that class of mistake visible the
+         moment it happens, to the person best placed to notice. */
+      const now = r && (r.after !== undefined ? r.after
+                        : (r.movement && r.movement.after));
+      say('Stock for ' + sku + ' is now ' + (now === undefined ? 'updated' : now) +
+          '. ' + (r && r.cache === 'not on the website'
+                  ? 'This product is not on the website.' : liveWording(r)));
       await load();
     } catch (e) { say(e.message); }
     setBusy('');
@@ -591,9 +795,24 @@ function Inventory({ may, say }) {
   if (error) return <Err e={error} />;
   if (!rows) return <Loading />;
 
+  /* A product with no `listed` is on the site; `listed: false` is one somebody
+     has started and not put there yet. Inventory shows BOTH, because stock on
+     a shelf is stock whether or not the website is selling it - but it says
+     which is which, so "why is this not on the site?" has an answer here. */
+  const hidden = rows.filter(p => p.listed === false).length;
+
   return (
-    <div style={{ maxWidth: 820 }}>
-      <Head title="Inventory" sub="One movement at a time, so two people cannot overwrite each other" />
+    <div style={{ maxWidth: 880 }}>
+      <Head title="Inventory"
+            sub={'One movement at a time, so two people cannot overwrite each other' +
+                 (hidden ? ' · ' + hidden + ' not on the website yet' : '')}
+            right={editable ? (
+              <button onClick={() => setAdding(true)} className="wh-btn" style={s.btn}>
+                + Add stock item
+              </button>
+            ) : null} />
+      {adding && <AddProduct mode="inventory" say={say}
+                             onClose={() => setAdding(false)} onAdded={() => load()} />}
       <div style={{ ...s.panel }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead><tr>
@@ -604,7 +823,15 @@ function Inventory({ may, say }) {
             {rows.map(p => (
               <tr key={p.sku} className="wh-row">
                 <td style={{ ...s.td, fontFamily: 'ui-monospace, monospace', color: c.muted }}>{p.sku}</td>
-                <td style={s.td}>{readLang(p.title, PRIMARY)}</td>
+                <td style={s.td}>
+                  {readLang(p.title, PRIMARY)}
+                  {p.listed === false && (
+                    <span style={{ marginLeft: 8, fontSize: 11, padding: '1px 6px', borderRadius: 3,
+                                   background: '#f3f5f5', color: c.muted, whiteSpace: 'nowrap' }}>
+                      not on the website
+                    </span>
+                  )}
+                </td>
                 <td style={{ ...s.td, fontWeight: 600 }}>
                   {p.stock === undefined || p.stock === null ? '—' : p.stock}
                 </td>
@@ -628,7 +855,13 @@ function Adjust({ onMove, disabled }) {
     <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
       <input value={qty} onChange={e => setQty(e.target.value)} disabled={disabled}
              style={{ ...s.input, width: 64 }} />
-      <button disabled={disabled} className="wh-btn" style={s.btn} onClick={() => onMove('restock', qty)}>+ in</button>
+      {/* 'receive', NOT 'restock'. The stock engine knew 'correction' and
+          'receive' and treated everything else as a sale, so this button -
+          the one labelled "in" - took the typed quantity OUT of stock and
+          reported success. Both ends are fixed: the word sent is one the
+          engine defines, and the engine now refuses a word it does not know
+          instead of guessing (server/stock.js MOVEMENTS). */}
+      <button disabled={disabled} className="wh-btn" style={s.btn} onClick={() => onMove('receive', qty)}>+ in</button>
       <button disabled={disabled} className="wh-btn" style={s.btn} onClick={() => onMove('sale', qty)}>− out</button>
     </span>
   );

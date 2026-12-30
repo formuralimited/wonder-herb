@@ -44,7 +44,7 @@ function langsInScope() {
   catch (e) { LANGS_CACHE = [PRIMARY]; }
   return LANGS_CACHE;
 }
-const { stripId, forSite, pageForSite, PUBLISHABLE } = require('./projections');
+const { stripId, forSite, pageForSite, publishedList, PUBLISHABLE } = require('./projections');
 
 /* The content a section's `source:` resolves against, in the shape
    renderer/render.js loadData() builds: keyed by file stem, so
@@ -56,10 +56,13 @@ const { stripId, forSite, pageForSite, PUBLISHABLE } = require('./projections');
    collection added later is private until someone says otherwise. */
 async function liveData(db) {
   const out = {};
-  for (const [name, project] of Object.entries(PUBLISHABLE)) {
+  for (const name of Object.keys(PUBLISHABLE)) {
     const rows = await db.collection(COLLECTIONS[name])
       .find({}).sort({ pos: 1 }).toArray();
-    out[name] = rows.map(r => project(stripId(r)));
+    /* publishedList, not a map of the projection: it also DROPS what is not
+       for the public - an unlisted product, which this renderer would
+       otherwise put on the live catalogue the instant someone created it. */
+    out[name] = publishedList(name, rows);
   }
   const home = await db.collection('homepage').findOne({ _id: 'homepage' });
   out.homepage = home ? forSite(stripId(home)) : {};
